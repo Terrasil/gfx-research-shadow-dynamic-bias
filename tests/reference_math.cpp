@@ -1,4 +1,5 @@
 #include "../src/shadow.hpp"
+#include "../src/gallery.hpp"
 
 #include <iostream>
 
@@ -8,6 +9,18 @@ int main() {
         for (double p : {-1.0,-0.999,-0.5,0.0,0.4,0.999,1.0}) {
             if (std::abs(unwarp(warp(p,a),a)-p)>1e-12) {
                 std::cerr << "Warp round-trip failed.\n";
+                return 1;
+            }
+        }
+    }
+    for (int id : {1, 2}) {
+        const auto triangles = gallery::build(id);
+        if (triangles.empty()) return 1;
+        for (const auto& t : triangles) {
+            const double n2 = dot(t.normal, t.normal);
+            if (!std::isfinite(n2) || std::abs(n2 - 1.) > 1e-8 ||
+                t.object < gallery::Grass || t.object > gallery::Brass) {
+                std::cerr << "Invalid gallery mesh " << gallery::names[id - 1] << '\n';
                 return 1;
             }
         }

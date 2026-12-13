@@ -46,6 +46,33 @@ vec4 screenGradient(vec3 n) {
     return vec4(gradient, error + gammaN(3.0) * abs(gradient));
 }
 
+float stoneHash(vec2 q){
+    vec3 p=fract(vec3(q.xyx)*vec3(.1031,.103,.0973));
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+}
+vec3 architecture(int m,vec3 p,vec3 n){
+    const vec3 colors[11]=vec3[11](
+        vec3(.51,.61,.29),vec3(.86,.67,.47),vec3(.62,.44,.32),vec3(.69,.245,.134),
+        vec3(.36,.225,.117),vec3(.074,.265,.215),vec3(.137,.39,.272),vec3(.075,.106,.112),
+        vec3(.76,.60,.431),vec3(.985,.842,.61),vec3(.91,.50,.124));
+    vec3 c=colors[m-100];
+    if(m==100){
+        float v=.50+.24*sin(.4*p.x+.72*p.z)+.26*cos(.81*p.x-.31*p.z);
+        c=mix(vec3(.33,.51,.23),vec3(.73,.65,.32),v);
+        c*=.93+.07*stoneHash(floor(p.xz*12.));
+    }
+    if(m==101 || m==102 || m==108){
+        vec2 uv=abs(n.y)>.75?p.xz:vec2(abs(n.z)>.5?p.x:p.z,p.y);
+        uv*=m==108?vec2(1.,.82):vec2(.83,1.68);
+        uv.x+=.5*mod(floor(uv.y),2.);
+        vec2 d=abs(fract(uv+.5)-.5);
+        float k=min(d.x,d.y);
+        c*=(.89+.14*stoneHash(floor(uv)))*(.82+.18*smoothstep(0.,.045,k));
+    }
+    return c;
+}
+
 void main() {
     vec3 p = worldPosition;
     vec3 n = worldNormal;
@@ -75,5 +102,9 @@ void main() {
     float diffuse = sqrt(max(cosine, 0.0));
     float ambient = 0.43 + 0.09 * max(n.y, 0.0);
     vec3 color = albedo * (ambient + (1.0 - ambient) * diffuse);
+    if(isTerrain>=100.){
+        albedo=architecture(int(isTerrain),p,n);
+        color=albedo*(vec3(.44,.52,.62)*(.84+.16*n.y)+vec3(.67,.53,.36)*diffuse);
+    }
     shadedSurface = vec4(color, diffuse);
 }

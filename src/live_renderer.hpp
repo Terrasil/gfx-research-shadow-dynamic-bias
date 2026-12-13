@@ -15,7 +15,7 @@ struct LightSettings {
     bool operator==(const LightSettings&) const = default;
 };
 
-enum class LiveView { shaded, visibility, bias, light_depth };
+enum class LiveView { shaded, visibility, bias, light_depth, excluded };
 enum class MeshSlot { scene, study };
 
 class LiveRenderer {
@@ -32,7 +32,9 @@ public:
     void bind_mask(const Arm& arm, int radius, bool bias_overlay) const;
     void draw() const { pass_.draw(); }
     void render_mask(const std::array<Arm, 2>& arms, int radius, LiveView view, int split_x) const;
-    void display(const glm::mat4& view_projection, const glm::vec3& eye, LiveView view, int split_x) const;
+    void display(const glm::mat4& view_projection, const glm::vec3& eye, LiveView view, int split_x,
+                 const gfx::research::Framebuffer* photo=nullptr) const;
+    void upload_figure_mask(std::span<const std::uint8_t> pixels);
 
     int triangle_count() const { return meshes_[static_cast<int>(active_mesh_)].vertices / 3; }
     unsigned map_revision() const { return map_revision_; }
@@ -57,6 +59,7 @@ private:
     LightSettings settings_;
     Light light_{settings_.elevation, settings_.azimuth};
     std::array<Mesh, 2> meshes_;
+    bool figureMesh_=false;
     MeshSlot active_mesh_ = MeshSlot::scene;
     unsigned vao_ = 0, map_revision_ = 0;
     bool map_dirty_ = true;

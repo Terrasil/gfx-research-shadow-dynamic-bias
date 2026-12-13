@@ -112,6 +112,13 @@
 
     void scene_tab() {
         if (parameter_table("scene")) {
+            parameter("Figure scene", [&] {
+                const char* labels[]={"Original terrain","Arch valley","Temple steps"};
+                int choice=figure_;
+                if(ImGui::Combo("##gallery",&choice,labels,3))
+                    run_action([&] {select_figure(choice);message_.clear();});
+            });
+            ImGui::BeginDisabled(figure_!=0);
             parameter("Heightmap", [&] {
                 const char* options[]{"Ramp", "Hills", "Terraces", "Ridge", "Custom PGM"};
                 int choice = custom_.empty() ? terrain_ : 4;
@@ -132,6 +139,7 @@
                     });
                 }
             });
+            ImGui::EndDisabled();
             parameter("Sun elevation", [&] {
                 ImGui::SliderInt("##elevation", &light_.elevation, 5, 85, "%d deg", ImGuiSliderFlags_AlwaysClamp);
             });
@@ -141,7 +149,8 @@
             parameter("Triangles", [&] { ImGui::Text("%d", renderer_.triangle_count()); });
             ImGui::EndTable();
         }
-        ImGui::TextDisabled("Drop a PGM heightmap onto the window to open it.");
+        if(figure_) ImGui::TextDisabled("Camera: Overview or Contact. Ctrl+H hides the UI.");
+        else ImGui::TextDisabled("Drop a PGM heightmap onto the window to open it.");
     }
 
     void camera_tab() {

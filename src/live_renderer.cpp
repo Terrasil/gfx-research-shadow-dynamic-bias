@@ -89,7 +89,7 @@ void LiveRenderer::upload(std::span<const Triangle> triangles, MeshSlot slot) {
         const auto normal = to_glm(tri.normal);
         for (const Vec point : {tri.a, tri.a + tri.ab, tri.a + tri.ac}) {
             const auto p = to_glm(point);
-            vertices.push_back({{p.x, p.y, p.z}, {normal.x, normal.y, normal.z}, tri.object == 0 ? 1.0f : 0.0f});
+            vertices.push_back({{p.x, p.y, p.z}, {normal.x, normal.y, normal.z}, tri.object >= 100 ? float(tri.object) : (tri.object == 0 ? 1.0f : 0.0f)});
         }
     }
     unsigned next_buffer = 0;
@@ -111,6 +111,7 @@ void LiveRenderer::upload(std::span<const Triangle> triangles, MeshSlot slot) {
     auto& mesh = meshes_[static_cast<int>(slot)];
     if (mesh.buffer) glDeleteBuffers(1, &mesh.buffer);
     mesh = {next_buffer, static_cast<int>(vertices.size())};
+    if(slot==MeshSlot::scene) figureMesh_=!triangles.empty() && triangles.front().object>=100;
     if (slot == active_mesh_) bind_mesh();
 }
 
@@ -224,8 +225,8 @@ void LiveRenderer::render_mask(const std::array<Arm, 2>& arms, int radius, LiveV
 }
 
 void LiveRenderer::display(const glm::mat4& view_projection, const glm::vec3& eye,
-                           LiveView view, int split_x) const {
-    Framebuffer::bind_default();
+                           LiveView view, int split_x, const Framebuffer* photo) const {
+    if(photo)photo->bind();else Framebuffer::bind_default();
     glViewport(0, 0, scene_.width(), scene_.height());
     glDisable(GL_DEPTH_TEST);
     display_shader_.bind();
@@ -235,11 +236,23 @@ void LiveRenderer::display(const glm::mat4& view_projection, const glm::vec3& ey
     display_shader_.set_vec2("resolution", {static_cast<float>(scene_.width()), static_cast<float>(scene_.height())});
     display_shader_.set_int("displayMode", static_cast<int>(view));
     display_shader_.set_int("splitX", split_x);
+    display_shader_.set_int("figureScene", figureMesh_ && active_mesh_==MeshSlot::scene ? 1 : 0);
+    set_texture(display_shader_, 4, "cameraDepth", scene_.depth());
     set_texture(display_shader_, 0, "positions", scene_.color(0));
     set_texture(display_shader_, 1, "surface", scene_.color(3));
     set_texture(display_shader_, 2, "visibility", mask_.color());
     set_texture(display_shader_, 3, "depthSlope", light_map_.color(0));
     draw();
+}
+
+void LiveRenderer::upload_figure_mask(std::span<const std::uint8_t> pixels) {
+    if(pixels.size()!=std::size_t(mask_.width())*mask_.height())
+        throw std::invalid_argument("Figure mask dimensions do not match");
+    GLint alignment=0;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT,&alignment);
+    glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+    glTextureSubImage2D(mask_.color(),0,0,0,mask_.width(),mask_.height(),GL_RED,GL_UNSIGNED_BYTE,pixels.data());
+    glPixelStorei(GL_UNPACK_ALIGNMENT,alignment);
 }
 
 std::vector<std::uint8_t> LiveRenderer::read_mask() const {

@@ -1,5 +1,7 @@
 #include "asset_root.hpp"
 #include "benchmark.hpp"
+#include "gallery.hpp"
+#include "gallery_reference.hpp"
 #include "experiment_gpu_timer.hpp"
 #include "experiment_output.hpp"
 #include "experiment_run.hpp"
@@ -14,6 +16,7 @@
 #include <imgui.h>
 #include <glm/geometric.hpp>
 
+#include <charconv>
 #include <functional>
 #include <iostream>
 #include <numeric>
@@ -24,7 +27,7 @@ int reference_viewer_main(int argc, char** argv);
 namespace lab {
 namespace fs = std::filesystem;
 
-enum class CheckMode { none, live, preview };
+enum class CheckMode { none, live, preview, galleryExport };
 
 constexpr std::array live_views{"Shaded", "Visibility mask", "Bias magnitude", "Shadow-map depth"};
 constexpr std::array map_sizes{256, 512, 1024, 2048};
@@ -33,10 +36,10 @@ constexpr float study_split = 0.61f;
 
 class ShadowResearch final : public gfx::research::Application {
 public:
-    ShadowResearch(fs::path shaders, fs::path heightmaps, fs::path results, fs::path check, CheckMode check_mode, std::string raster_profile)
+    ShadowResearch(fs::path shaders, fs::path heightmaps, fs::path results, fs::path check, CheckMode check_mode, std::string raster_profile, int gallery_width)
         : Application({.title = "gfx-research-shadow-auto-bias", .width = 1600, .height = 900, .vsync = false}),
           shaders_(std::move(shaders)), heightmaps_(std::move(heightmaps)), results_(std::move(results)),
-          check_(std::move(check)), check_mode_(check_mode), raster_profile_(std::move(raster_profile)) {}
+          check_(std::move(check)), check_mode_(check_mode), raster_profile_(std::move(raster_profile)) { galleryWidth_ = gallery_width; }
 
 private:
     bool on_init() override {
@@ -60,6 +63,7 @@ private:
         const auto heightmap = load_heightmap(filename);
         renderer_.upload(make_triangles(heightmap, boxes_enabled));
         contact_height_ = static_cast<float>(heightmap.at(-77.0, 72.0)) + 2.0f;
+        figure_=0;
         terrain_ = terrain;
         boxes_ = boxes_enabled;
         custom_ = custom;
@@ -107,8 +111,10 @@ private:
         camera.set_fov(49.0f);
     }
 
-    void overview_camera() { set_overview_camera(camera_); }
-    void contact_camera() { set_contact_camera(camera_, contact_height_); }
+    int galleryWidth_ = 1600;
+#include "gallery_controls.inl"
+    void overview_camera() { if(figure_) figure_camera(false); else set_overview_camera(camera_); }
+    void contact_camera() { if(figure_) figure_camera(true); else set_contact_camera(camera_, contact_height_); }
 
     void handle_camera_input(const gfx::research::FrameInfo& frame) {
         const auto& io = ImGui::GetIO();
@@ -169,7 +175,7 @@ private:
                "draws,gpu_ms_per_draw,renderer,gl_version\n";
         for (const auto& row : timing_.rows()) {
             const auto& arm = arms_[row.side];
-            out << (custom_.empty() ? scene_names[terrain_] : "custom") << ',' << boxes_ << ','
+            out << (figure_?gallery::names[figure_-1]:(custom_.empty() ? scene_names[terrain_] : "custom")) << ',' << (!figure_ && boxes_) << ','
                 << frame.width << ',' << frame.height << ',' << light_.resolution << ',' << light_.warp << ','
                 << light_.elevation << ',' << light_.azimuth << ',' << radius_ << ','
                 << target.x << ',' << target.y << ',' << target.z << ',' << camera_.distance() << ','
@@ -181,6 +187,7 @@ private:
     }
 
     void on_frame(const gfx::research::FrameInfo& frame) override {
+        if(check_mode_==CheckMode::galleryExport){export_figures(frame);close();return;}
         if (!raster_profile_.empty()) {
             auto run = run_raster_study(raster_profile_, results_);
             while (run.advance()) {}
@@ -209,7 +216,8 @@ private:
         auto view = displayed_case_ ? study_view_ : view_;
         int split = displayed_case_ ? static_cast<int>(width_ * study_split)
             : split_ ? static_cast<int>(width_ * split_position_) : -1;
-        const auto projection = view_projection(camera, width_, height_);
+        const auto projection = figure_ && !displayed_case_
+            ? camera.view_projection(float(width_)/height_) : view_projection(camera, width_, height_);
         renderer_.prepare(width_, height_, projection, light);
         if (timing_.step(renderer_, arms_, radius_)) {
             const auto path = check_.empty()
@@ -279,6 +287,7 @@ int main(int argc, char** argv) {
         const std::string_view command = argc > 1 ? std::string_view(argv[1]) : "";
         if (command == "--help" || command == "-h") {
             std::cout << "Run without arguments to open the interactive 3D terrain.\n"
+                         "  --gallery [--gallery-width=3840] [--results DIR] exports two architectural scenes without timing.\n"
                          "  --results DIR sets the directory for new outputs.\n"
                          "  --publication-quick [--results DIR] runs the 32-case pilot and exports figures.\n"
                          "  --publication-suite [--results DIR] adds 16 production-resolution cases.\n"
@@ -295,6 +304,7 @@ int main(int argc, char** argv) {
         const bool reference_check = command == "--gl-check" || command == "--headless-gl-check";
         const bool reference = command == "--reference-viewer";
         const bool publication = command == "--publication-quick" || command == "--publication-suite";
+        const bool figures=command=="--gallery" || command=="--headless-gallery";
         const bool raster=command.starts_with("--raster-study=");
         const std::string profile=raster ? std::string(command.substr(15)) : "";
         if (raster && profile!="smoke" && profile!="quick" && profile!="paper")
@@ -303,12 +313,28 @@ int main(int argc, char** argv) {
         if ((live_check || preview_check || reference_check) && argc != 3)
             throw std::runtime_error("Supply one output directory for the OpenGL check.");
         if (reference && argc != 2) throw std::runtime_error("--reference-viewer takes no arguments.");
-        if (argc > 1 && !live_check && !preview_check && !reference_check && !reference && !publication && !raster && !choose_results)
+        if (argc > 1 && !live_check && !preview_check && !reference_check && !reference && !publication && !raster && !figures && !choose_results)
             return benchmark_main(argc, argv);
         auto results = lab::default_results_directory(argv[0]);
         if (raster && argc==2) results /= "raster-"+profile;
-        if (choose_results || ((publication || raster) && argc > 2)) {
-            const int flag = publication || raster ? 2 : 1;
+        int gallery_width=1600;
+        if (figures) {
+            bool size_given=false, out_given=false;
+            for (int i=2;i<argc;++i) {
+                std::string_view flag(argv[i]);
+                if(flag=="--results" && !out_given && i+1<argc){
+                    results=fs::absolute(fs::path(argv[++i])).lexically_normal();
+                    out_given=true;
+                } else if(flag.starts_with("--gallery-width=") && !size_given){
+                    auto str=flag.substr(16);
+                    const auto [end,ec]=std::from_chars(str.data(),str.data()+str.size(),gallery_width);
+                    if(ec!=std::errc{} || end!=str.data()+str.size() || gallery_width<320 || gallery_width>7680 || gallery_width%16)
+                        throw std::runtime_error("Gallery width must be a multiple of 16 from 320 to 7680");
+                    size_given=true;
+                } else throw std::runtime_error("Use --gallery [--gallery-width=3840] [--results DIR]");
+            }
+        } else if (choose_results || ((publication || raster) && argc > 2)) {
+            const int flag = publication || raster || figures ? 2 : 1;
             if (argc != flag + 2 || std::string_view(argv[flag]) != "--results")
                 throw std::runtime_error("Use --results DIR to select an output directory.");
             results = fs::absolute(fs::path(argv[flag + 1])).lexically_normal();
@@ -324,7 +350,7 @@ int main(int argc, char** argv) {
             std::cout << outcome.detail << '\n';
             return outcome.state == lab::PublicationState::complete ? 0 : 3;
         }
-        if (command == "--headless-live-check" || command == "--headless-preview-check" || command == "--headless-gl-check") {
+        if (command == "--headless-gallery" || command == "--headless-live-check" || command == "--headless-preview-check" || command == "--headless-gl-check") {
             glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
             if (!glfwInit()) throw std::runtime_error("GLFW Null initialization failed.");
             glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_OSMESA_CONTEXT_API);
@@ -334,9 +360,9 @@ int main(int argc, char** argv) {
 
         const auto shaders = lab::asset_root(argv[0], "shaders/scene.vert") / "shaders";
         const auto check = live_check || preview_check ? fs::absolute(fs::path(argv[2])) : fs::path{};
-        const auto mode = preview_check ? lab::CheckMode::preview : live_check ? lab::CheckMode::live : lab::CheckMode::none;
+        const auto mode = figures ? lab::CheckMode::galleryExport : preview_check ? lab::CheckMode::preview : live_check ? lab::CheckMode::live : lab::CheckMode::none;
         if (preview_check) results = check / "results";
-        return lab::ShadowResearch(shaders, maps, results, check, mode, profile).run();
+        return lab::ShadowResearch(shaders, maps, results, check, mode, profile, gallery_width).run();
     } catch (const std::exception& error) {
         std::cerr << "gfx-research-shadow-auto-bias: " << error.what() << '\n';
         return 1;

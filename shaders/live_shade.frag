@@ -6,7 +6,20 @@ uniform vec3 eye, sunDirection;
 uniform vec2 resolution;
 uniform int displayMode, splitX;
 
+uniform int figureScene;
+uniform sampler2D cameraDepth;
 out vec4 color;
+vec3 mountainSky(vec3 ray){
+    vec3 col=mix(vec3(1.,.86,.685),vec3(.255,.606,.82),smoothstep(.0,.47,ray.y));
+    float a=atan(ray.x,-ray.z);
+    for(int i=0;i<3;i++){
+        float k=float(i),x=a*3.1+22.*k;
+        float h=.064-.041*k+.042*sin(x*2.7)+.021*sin(x*5.7)+.011*cos(x*9.3)+.004*sin(x*38.1);
+        vec3 ridge=mix(vec3(.63,.69,.74),vec3(.245,.465,.52),k*.49);
+        col=mix(col,ridge,1.-smoothstep(h-.001,h+.001,ray.y));
+    }
+    return col;
+}
 
 vec3 biasColor(float value) {
     vec3 dark = vec3(0.055, 0.11, 0.26);
@@ -27,6 +40,11 @@ vec3 background(vec2 uv) {
 
 void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
+    // Binary support image used only by the figure exporter.
+    if (displayMode == 4) {
+        color = vec4(vec3(1.0 - texelFetch(visibility, pixel, 0).r), 1.0);
+        return;
+    }
     vec2 uv = gl_FragCoord.xy / resolution;
     vec4 receiver = texelFetch(positions, pixel, 0);
     vec3 c = background(uv);
@@ -44,6 +62,19 @@ void main() {
         c = base.rgb * (1.0 - shadow.r * (0.38 + 0.32 * base.a));
         if (displayMode == 1) c = vec3(0.12 + 0.76 * (1.0 - shadow.r));
         if (displayMode == 2) c = receiver.w >= 2.0 ? biasColor(shadow.g) : vec3(0.19);
+    }
+    if(figureScene!=0 && displayMode==0){
+        float z=texelFetch(cameraDepth,pixel,0).r;
+        vec4 w=inverseViewProjection*vec4(uv*2.-1.,z*2.-1.,1.);
+        vec3 dir=w.xyz/w.w-eye;
+        vec3 haze=mountainSky(normalize(dir));
+        if(receiver.w==0.)c=haze;
+        else{
+            vec4 base=texelFetch(surface,pixel,0);
+            float s=texelFetch(visibility,pixel,0).r;
+            c=base.rgb*mix(vec3(1.),vec3(.41,.52,.65),s);
+            c=mix(c,vec3(.54,.65,.685),.72*smoothstep(42.,133.,length(dir)));
+        }
     }
     if (splitX >= 0 && displayMode != 3 && pixel.x == splitX)
         c = mix(c, vec3(0.68, 0.76, 0.84), 0.55);

@@ -1,5 +1,10 @@
 # gfx-research-shadow-auto-bias
 
+## High-resolution export
+
+Build the desktop target first. The PowerShell script exports native 3840 × 2160 frames by default. Supply -Width 1600 for a 1600 × 900 run or -Width 1920 for Full HD. Use -Exe to specify the built executable if needed. The GUI and numerical publication suite retain their own resolution controls. The source bundle also includes a cross-platform launcher in the parent directory.
+
+
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)](https://en.cppreference.com/w/cpp/20)
 [![OpenGL 4.6](https://img.shields.io/badge/OpenGL-4.6-5586A4.svg)](https://www.opengl.org/)
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C.svg)](https://cmake.org/)
@@ -9,6 +14,19 @@ A terrain-shadow experiment that measures false shadows and lost contacts for de
 [Method](#method) · [Build](#build) · [Controls](#controls) · [Experiments](#experiments) · [References](#references)
 
 ![Interactive raster shadow study](docs/assets/control-panel.png)
+
+## Illustrated scenes
+
+In **Scene** select **Figure scene** and choose *Arch valley* or *Temple steps*. In **Camera** use **Overview** or **Contact**. Return to *Original terrain* for the regular controls. All visible geometry in these two presets is generated from triangles. The distant sky is a backdrop.
+
+Each view includes the hard-shadow ray reference, constant bias, slope bias, Receiver, Footprint, Auto (`full`) and Selective. PCF radius is zero. Each method has a shaded view and a visibility view. In `*-excluded.png`, black identifies a matched receiver and white marks every excluded pixel, including background. Apply this mask to every method in the corresponding view if comparing the reference. The counts in `frames.csv` describe the receiver match and do not measure error in the algorithm. The script writes into a new subdirectory under `results/gallery`.
+
+After building the desktop target, run either command from the project root in PowerShell. Use `-Exe` with the script to specify a custom build path. Each export creates a new directory of PNGs without UI or benchmark timings.
+
+```powershell
+.\export_gallery.ps1
+.\cmake-build-release\gfx-research-shadow-auto-bias.exe --gallery --gallery-width=3840 --results results
+```
 
 ## Method
 

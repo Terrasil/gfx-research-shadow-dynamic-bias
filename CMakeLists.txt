@@ -5,7 +5,12 @@ project(gfx-research-shadow-auto-bias VERSION 0.1.4 LANGUAGES C CXX)
 option(GFX_RESEARCH_BUILD_APP "Build the interactive OpenGL experiment" ON)
 option(GFX_RESEARCH_STATIC_RUNTIME "Link the Windows compiler runtime statically" ON)
 set(GFX_RESEARCH_BASE_GIT_TAG v0.3 CACHE STRING "gfx-research-base Git revision")
-set(GFX_RESEARCH_BASE_LOCAL_PATH "" CACHE PATH "Optional local gfx-research-base checkout")
+# Detect the adjacent shared source tree when the projects are unpacked together.
+set(_base_default "")
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../gfx-research-base/CMakeLists.txt")
+    get_filename_component(_base_default "${CMAKE_CURRENT_LIST_DIR}/../gfx-research-base" ABSOLUTE)
+endif()
+set(GFX_RESEARCH_BASE_LOCAL_PATH "${_base_default}" CACHE PATH "Optional local gfx-research-base checkout")
 
 if(MSVC AND GFX_RESEARCH_STATIC_RUNTIME)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
