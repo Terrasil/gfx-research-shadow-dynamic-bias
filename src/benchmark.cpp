@@ -10,7 +10,7 @@ namespace {
 using namespace lab;
 namespace fs = std::filesystem;
 
-constexpr std::string_view version = "0.1.1";
+constexpr std::string_view version = "0.2.0";
 constexpr int image_width = 480, image_height = 360;
 
 struct Config {
@@ -43,7 +43,7 @@ std::vector<Variant> sweep() {
         result.push_back({Method::slope,m});
     for (float b : {0.0000005f,0.000002f,0.00001f,0.00003f,0.0001f,0.0003f,0.001f,0.003f})
         result.push_back({Method::receiver,b});
-    for (auto m : {Method::numeric,Method::footprint,Method::full,Method::selective})
+    for (auto m : {Method::numeric,Method::footprint,Method::full,Method::selective,Method::dynamic})
         for (float s : {1.0f,2.0f,3.0f}) result.push_back({m,s});
     return result;
 }
@@ -202,13 +202,13 @@ bool null_tests(const fs::path& dest, const Heightmap& map, int jobs, std::stop_
         if (progress) progress({0, "Same-plane null test", cfg.preview(), std::nullopt});
         const ShadowMap sm(mesh,light,256,alpha,jobs);
         const std::vector<Variant> methods{{Method::constant,0.0001f},{Method::slope,0.5f},
-            {Method::receiver,0.000002f},{Method::numeric,2.0f},{Method::footprint,2.0f},{Method::full,2.0f},{Method::selective,2.0f}};
+            {Method::receiver,0.000002f},{Method::numeric,2.0f},{Method::footprint,2.0f},{Method::full,2.0f},{Method::selective,2.0f},{Method::dynamic,2.0f}};
         report_case(cfg,ref,sm,out,methods);
         for (const auto& p : ref.pixels) {
             if (p.category != 2) continue;
             const auto f = sample_features(sm,p,0);
             if (shadow_count(f,Method::numeric,2.0f) || shadow_count(f,Method::footprint,2.0f)
-                || shadow_count(f,Method::full,2.0f) || shadow_count(f,Method::selective,2.0f)) throw std::runtime_error("Same-plane null failed.");
+                || shadow_count(f,Method::full,2.0f) || shadow_count(f,Method::selective,2.0f) || shadow_count(f,Method::dynamic,2.0f)) throw std::runtime_error("Same-plane null failed.");
         }
     }
     for (int alpha : {0,8,16}) for (double x : {-1.0,-0.99,-0.87,-0.3,0.0,0.22,0.96,1.0}) {
@@ -218,12 +218,12 @@ bool null_tests(const fs::path& dest, const Heightmap& map, int jobs, std::stop_
 }
 
 void help() {
-    std::cout << R"(gfx-research-shadow-auto-bias
-  shadow-auto-bias-benchmark --out runs/pilot [--profile pilot|production|full] [--fixtures viewer/cases] [--pcf]
-  shadow-auto-bias-benchmark --scene ridge --out runs/ridge [--sun 18] [--azimuth 37] [--map 512] [--warp 8]
+    std::cout << R"(gfx-research-shadow-dynamic-bias
+  shadow-dynamic-bias-benchmark --out runs/pilot [--profile pilot|production|full] [--fixtures viewer/cases] [--pcf]
+  shadow-dynamic-bias-benchmark --scene ridge --out runs/ridge [--sun 18] [--azimuth 37] [--map 512] [--warp 8]
               [--contact] [--fixture viewer/cases/my-case] [--heightmap my-terrain.pgm]
               [--width 1920 --height 1080]
-  shadow-auto-bias-benchmark --generate-heightmaps
+  shadow-dynamic-bias-benchmark --generate-heightmaps
   Default output is a new run under results/benchmarks beside the executable.
   --heightmaps DIR defaults to the bundled heightmaps. --jobs N sets worker threads.
   Main study uses Hard. --pcf enables a fixed equal-weight 3 x 3 PCF kernel.
@@ -309,13 +309,13 @@ bool run(const Options& o, std::stop_token stop = {}, const CaseProgress& progre
     auto rows = output_file(o.out/"quality.csv");
     csv_header(rows);
     auto manifest = output_file(o.out/"manifest.txt");
-    manifest << "program=gfx-research-shadow-auto-bias\nversion=" << version << "\nprofile="
+    manifest << "program=gfx-research-shadow-dynamic-bias\nversion=" << version << "\nprofile="
         << (o.cfg.scene.empty() ? o.profile : "single") << "\nframe_width=" << o.width
         << "\nframe_height=" << o.height << "\ndepth_bits=24\nlight_half_width_m=128\n"
         << "light_depth_range_m=512\nwarp_center=0,0\nwarp_offset=0,0\n"
         << "alpha_depth_warp=none\nnormal_encoding=octahedral_snorm16\n"
         << "reference=double_bvh_ray_triangle\nray_epsilon_m=1e-6\ncontact_band_m=2\n"
-        << "minimum_facing_cosine=0.05\nfootprint_weight=0.9\nauto_bias_scale=2\npcf_radius="
+        << "minimum_facing_cosine=0.05\nfootprint_weight=0.9\ndynamic_bias_scale=2\npcf_radius="
         << o.cfg.radius << "\ncompiler=" <<
 #ifdef _MSC_VER
             "MSVC"
@@ -430,7 +430,7 @@ int benchmark_main(int argc, char** argv) {
         }
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "shadow-auto-bias-benchmark: " << error.what() << '\n';
+        std::cerr << "shadow-dynamic-bias-benchmark: " << error.what() << '\n';
         return 1;
     }
 }

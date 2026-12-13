@@ -1,5 +1,5 @@
 #version 460 core
-// Untimed screen-space control, enabled only by --gallery --contact-check.
+// Untimed screen-space control, used for split display and paired measurements.
 // The G-buffer stores the nearest camera-visible surface in light coordinates.
 // This pass has no access to the ray reference or to the near-blocker mask.
 uniform sampler2D positions;

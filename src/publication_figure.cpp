@@ -90,7 +90,7 @@ void title(Image& image, std::string_view text, int x, int y, int width) {
 }
 
 void make_figure(const fs::path& capture) {
-    constexpr std::array files{"constant", "footprint", "full", "reference"};
+    constexpr std::array files{"constant", "footprint", "dynamic", "reference"};
     constexpr std::array labels{"CONSTANT (DEFAULT)", "FOOTPRINT", "DYNAMIC", "RAY REFERENCE"};
     constexpr int gap = 6, header = 40;
     const auto first = read_capture(capture / "constant_shaded.ppm");

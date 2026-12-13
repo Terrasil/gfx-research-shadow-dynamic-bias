@@ -18,15 +18,17 @@
             capture_previous_frame("control-panel.png", frame);
             arms_[1] = {0, default_params[0]};
         } else if (frame.frame_index == orbit_frame) {
-            arms_[1] = {5, default_params[5]};
+            arms_[1] = {int(Method::dynamic), default_params[int(Method::dynamic)]};
             camera_.yaw() += 0.68f;
             camera_.pitch() += 0.12f;
         } else if (frame.frame_index == split_frame) {
             overview_camera();
             split_ = true;
+            baseline_contacts_ = true;
         } else if (frame.frame_index == uniform_frame) {
             capture_previous_frame("control-panel-split.png", frame);
             split_ = false;
+            baseline_contacts_ = false;
             light_.warp = 0;
             light_.azimuth = 113;
             load_terrain(2, false);
@@ -75,15 +77,15 @@
             const auto eligible = std::count_if(check_receivers_.begin(), check_receivers_.end(),
                 [](glm::vec4 pixel) { return pixel.w >= 2.0f; });
             if (eligible < 10000) throw std::runtime_error("Too little of the live terrain is visible.");
-            check_auto_mask_ = renderer_.read_mask();
-            if (std::count(check_auto_mask_.begin(), check_auto_mask_.end(), 255) < 500)
+            check_dynamic_mask_ = renderer_.read_mask();
+            if (std::count(check_dynamic_mask_.begin(), check_dynamic_mask_.end(), 255) < 500)
                 throw std::runtime_error("Dynamic produced an empty shadow mask.");
             check_map_revision_ = renderer_.map_revision();
             check_light_map("warped-depth-check.csv");
-            save_screenshot(check_ / "scene-auto.png", frame);
+            save_screenshot(check_ / "scene-dynamic.png", frame);
         } else if (frame.frame_index == constant_frame) {
             const auto mask = renderer_.read_mask();
-            const auto different = std::inner_product(check_auto_mask_.begin(), check_auto_mask_.end(), mask.begin(),
+            const auto different = std::inner_product(check_dynamic_mask_.begin(), check_dynamic_mask_.end(), mask.begin(),
                 std::size_t{0}, std::plus<>{}, std::not_equal_to<>{});
             if (different < 1000) throw std::runtime_error("Changing the bias method did not affect the live scene.");
             auto out = csv_file(check_ / "live-check.csv");
@@ -102,7 +104,7 @@
             const auto split_x = static_cast<int>(frame.width * split_position_);
             std::size_t left_differences = 0, right_differences = 0;
             for (std::size_t i = 0; i < split_mask.size(); ++i) {
-                if (split_mask[i] == check_auto_mask_[i]) continue;
+                if (split_mask[i] == check_dynamic_mask_[i]) continue;
                 if (static_cast<int>(i % frame.width) < split_x) ++left_differences;
                 else ++right_differences;
             }

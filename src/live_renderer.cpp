@@ -71,11 +71,16 @@ void LiveRenderer::load_shaders(const std::filesystem::path& directory) {
         {ShaderStage::Vertex, directory / "fullscreen.vert"},
         {ShaderStage::Fragment, directory / "live_shade.frag"}};
 
-    Shader scene, light, display;
+    const ShaderFile contact_files[] = {
+        {ShaderStage::Vertex, directory / "fullscreen.vert"},
+        {ShaderStage::Fragment, directory / "contact_check.frag"}};
+    Shader scene, light, display, contact;
+    if (!contact.load(contact_files)) throw std::runtime_error("Contact shader: " + contact.last_error());
     if (!scene.load(scene_files)) throw std::runtime_error("Scene shader: " + scene.last_error());
     if (!light.load(light_files)) throw std::runtime_error("Light shader: " + light.last_error());
     if (!display.load(display_files)) throw std::runtime_error("Display shader: " + display.last_error());
     pass_.load(directory);
+    contact_shader_ = std::move(contact);
     scene_shader_ = std::move(scene);
     light_shader_ = std::move(light);
     display_shader_ = std::move(display);
@@ -224,8 +229,13 @@ void LiveRenderer::render_mask(const std::array<Arm, 2>& arms, int radius, LiveV
     glDisable(GL_SCISSOR_TEST);
 }
 
-// Only reached by the paired gallery check, outside all timed loops.
-void LiveRenderer::apply_contact_check(const glm::mat4& vp, const Shader& shader) const {
+// The comparison pass is optional and excluded from the bias-only timer.
+void LiveRenderer::apply_contact_check(const glm::mat4& vp, int left_width) const {
+    const auto& shader = contact_shader_;
+    if (left_width >= 0) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0,0,left_width,mask_.height());
+    }
     mask_.bind();
     glViewport(0,0,mask_.width(),mask_.height());
     glDisable(GL_DEPTH_TEST);
@@ -239,6 +249,7 @@ void LiveRenderer::apply_contact_check(const glm::mat4& vp, const Shader& shader
     draw();
     glDisable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
+    if (left_width >= 0) glDisable(GL_SCISSOR_TEST);
 }
 
 void LiveRenderer::display(const glm::mat4& view_projection, const glm::vec3& eye,

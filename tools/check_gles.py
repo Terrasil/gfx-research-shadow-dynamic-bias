@@ -10,8 +10,8 @@ import re
 from pathlib import Path
 
 U, I, F, P, S = ct.c_uint, ct.c_int, ct.c_float, ct.c_void_p, ct.c_char_p
-METHODS = ("constant", "slope", "receiver", "numeric", "footprint", "full", "reference")
-PARAMETERS = (0.0001, 0.5, 0.000002, 2.0, 2.0, 2.0, 0.0)
+METHODS = ("constant", "slope", "receiver", "numeric", "footprint", "full", "selective", "dynamic", "reference")
+PARAMETERS = (0.0001, 0.5, 0.000002, 2.0, 2.0, 2.0, 2.0, 2.0, 0.0)
 INPUTS = [
     ("positions", "positions", 0x8814, 0x1908, 0x1406, False),
     ("gradients", "gradients", 0x8814, 0x1908, 0x1406, False),

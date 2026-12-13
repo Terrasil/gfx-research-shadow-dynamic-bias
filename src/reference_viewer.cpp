@@ -55,7 +55,7 @@ static Scene build_scene(const fs::path& directory, SceneSettings settings) {
 class ShadowLab final : public gfx::research::Application {
 public:
     ShadowLab(fs::path shaders, fs::path heightmaps, fs::path results, fs::path check)
-        : Application({.title="Dynamic Shadow Bias",.width=1440,.height=860,.vsync=true}),
+        : Application({.title="Shadow Dynamic Bias",.width=1440,.height=860,.vsync=true}),
           shaders_(std::move(shaders)), heightmaps_(std::move(heightmaps)), results_(std::move(results)), check_(std::move(check)) {}
 
     int run_lab() {
@@ -229,7 +229,7 @@ private:
     std::future<Scene> pending_;
     ShadowRenderer renderer_;
     ExperimentGpuTimer timing_;
-    std::array<Arm,2> arms_{{{0,default_params[0]},{5,default_params[5]}}};
+    std::array<Arm,2> arms_{{{0,default_params[0]},{int(Method::dynamic), default_params[int(Method::dynamic)]}}};
     std::array<Counts,2> scores_{};
     int radius_=0, view_=0, check_result_=0;
     bool preview_dirty_=true;
@@ -249,7 +249,7 @@ int reference_viewer_main(int argc, char** argv) {
         return lab::ShadowLab(shaders, maps, lab::default_results_directory(argv[0]),
             check ? fs::path(argv[2]) : fs::path{}).run_lab();
     } catch (const std::exception& error) {
-        std::cerr << "gfx-research-shadow-auto-bias: " << error.what() << '\n';
+        std::cerr << "gfx-research-shadow-dynamic-bias: " << error.what() << '\n';
         return 1;
     }
 }

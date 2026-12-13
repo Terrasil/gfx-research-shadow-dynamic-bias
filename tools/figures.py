@@ -11,9 +11,9 @@ import numpy as np
 from PIL import Image
 
 LABELS = {"constant": "Constant", "slope": "Slope scale", "receiver": "Receiver plane",
-          "numeric": "Numerics", "footprint": "Footprint", "full": "Dynamic"}
+          "numeric": "Numerics", "footprint": "Footprint", "full": "Full", "selective": "Selective", "dynamic": "Dynamic"}
 COLORS = {"constant": "#77756d", "slope": "#984b17", "receiver": "#185e89",
-          "numeric": "#84558c", "footprint": "#087e66", "full": "#b73725"}
+          "numeric": "#84558c", "footprint": "#087e66", "full": "#b73725", "selective": "#875a00", "dynamic": "#00376c"}
 
 
 def load_csv(path):
@@ -24,7 +24,7 @@ def load_csv(path):
 def comparison(pilot, figs, docs):
     path = pilot / "captures" / "ridge-sun18-az37-n512-w8-overview"
     order = [("constant", "Constant (default)"), ("footprint", "Footprint"),
-             ("full", "Dynamic"), ("reference", "Ray reference")]
+             (("dynamic", "Dynamic") if (path / "dynamic_shaded.ppm").is_file() else ("full", "Full")), ("reference", "Ray reference")]
     fig, axes = plt.subplots(2, 4, figsize=(8.8, 3.3), gridspec_kw={"height_ratios": [1, 1]})
     for i, (name, label) in enumerate(order):
         for row, mode in enumerate(("shaded", "errors")):
@@ -62,6 +62,8 @@ def tradeoffs(rows, summary, figs, docs):
         for method, label in LABELS.items():
             group = sorted((r for r in rows if r["profile"] == profile and r["method"] == method),
                            key=lambda r: float(r["parameter"]))
+            if not group:
+                continue
             x = [float(r["missed_shadow_pct"]) for r in group]
             y = [float(r["false_shadow_pct"]) for r in group]
             ax.plot(x,y,".-",color=COLORS[method],lw=1.12,ms=3.6,label=label)

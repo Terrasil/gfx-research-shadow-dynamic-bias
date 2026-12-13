@@ -97,11 +97,19 @@
         }
 
         ImGui::SeparatorText("Comparison");
+        if (ImGui::Button("Constant + contact shadows | Dynamic", {-1,0})) {
+            split_=true;
+            baseline_contacts_=true;
+            arms_[0]={int(Method::constant),default_params[0]};
+            arms_[1]={int(Method::dynamic),default_params[int(Method::dynamic)]};
+            view_=LiveView::shaded;
+        }
         if (parameter_table("comparison")) {
             parameter("Split comparison", [&] { ImGui::Checkbox("##split", &split_); });
             parameter("Baseline method", [&] { method_combo(arms_[0]); });
             bias_control("Baseline parameter", arms_[0]);
             ImGui::BeginDisabled(!split_);
+            parameter("Left contact shadows", [&] { ImGui::Checkbox("##sscs", &baseline_contacts_); });
             parameter("Divider", [&] {
                 ImGui::SliderFloat("##divider", &split_position_, 0.35f, 0.88f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
             });
@@ -192,6 +200,8 @@
 
         ImGui::SeparatorText("Raster bias study");
         ImGui::BeginDisabled(running);
+        if (ImGui::Button("Dynamic vs contact shadows (192 cases)", {-1,0}))
+            run_action([&] { start_raster("post"); });
         if (ImGui::Button("Run raster smoke test", {-1, 0}))
             run_action([&] { start_raster("smoke"); });
         if (ImGui::Button("Run raster quick suite", {-1, 0}))

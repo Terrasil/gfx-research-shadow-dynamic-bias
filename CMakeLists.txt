@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(gfx-research-shadow-auto-bias VERSION 0.1.4 LANGUAGES C CXX)
+project(gfx-research-shadow-dynamic-bias VERSION 0.2.0 LANGUAGES C CXX)
 
 option(GFX_RESEARCH_BUILD_APP "Build the interactive OpenGL experiment" ON)
 option(GFX_RESEARCH_STATIC_RUNTIME "Link the Windows compiler runtime statically" ON)
@@ -33,9 +33,9 @@ function(shadow_bias_strict_float target)
 endfunction()
 shadow_bias_strict_float(shadow-bias-benchmark)
 
-add_executable(shadow-auto-bias-benchmark src/benchmark_main.cpp)
-target_link_libraries(shadow-auto-bias-benchmark PRIVATE shadow-bias-benchmark)
-shadow_bias_strict_float(shadow-auto-bias-benchmark)
+add_executable(shadow-dynamic-bias-benchmark src/benchmark_main.cpp)
+target_link_libraries(shadow-dynamic-bias-benchmark PRIVATE shadow-bias-benchmark)
+shadow_bias_strict_float(shadow-dynamic-bias-benchmark)
 
 if(GFX_RESEARCH_BUILD_APP)
     if(GFX_RESEARCH_BASE_LOCAL_PATH)
@@ -80,32 +80,32 @@ if(GFX_RESEARCH_BUILD_APP)
     target_include_directories(shadow-bias-desktop SYSTEM PRIVATE "${GFX_RESEARCH_BASE_THIRD_PARTY_DIR}/tinygltf")
     shadow_bias_strict_float(shadow-bias-desktop)
 
-    add_executable(gfx-research-shadow-auto-bias)
-    add_executable(shadow-auto-bias)
+    add_executable(gfx-research-shadow-dynamic-bias)
+    add_executable(shadow-dynamic-bias)
     add_custom_target(shadow-bias-assets
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
-            "$<TARGET_FILE_DIR:gfx-research-shadow-auto-bias>/shaders"
+            "$<TARGET_FILE_DIR:gfx-research-shadow-dynamic-bias>/shaders"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/heightmaps"
-            "$<TARGET_FILE_DIR:gfx-research-shadow-auto-bias>/heightmaps"
+            "$<TARGET_FILE_DIR:gfx-research-shadow-dynamic-bias>/heightmaps"
         VERBATIM
     )
 
-    foreach(app IN ITEMS gfx-research-shadow-auto-bias shadow-auto-bias)
+    foreach(app IN ITEMS gfx-research-shadow-dynamic-bias shadow-dynamic-bias)
         target_link_libraries(${app} PRIVATE shadow-bias-desktop)
         add_dependencies(${app} shadow-bias-assets)
     endforeach()
     if(COMMAND gfx_research_configure_executable)
-        gfx_research_configure_executable(gfx-research-shadow-auto-bias)
-        gfx_research_configure_executable(shadow-auto-bias)
-        gfx_research_configure_executable(shadow-auto-bias-benchmark)
+        gfx_research_configure_executable(gfx-research-shadow-dynamic-bias)
+        gfx_research_configure_executable(shadow-dynamic-bias)
+        gfx_research_configure_executable(shadow-dynamic-bias-benchmark)
     endif()
 endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(shadow-auto-bias-reference-tests tests/reference_math.cpp)
-    target_compile_features(shadow-auto-bias-reference-tests PRIVATE cxx_std_20)
-    target_link_libraries(shadow-auto-bias-reference-tests PRIVATE Threads::Threads)
-    shadow_bias_strict_float(shadow-auto-bias-reference-tests)
-    add_test(NAME shadow-auto-bias-reference COMMAND shadow-auto-bias-reference-tests)
+    add_executable(shadow-dynamic-bias-reference-tests tests/reference_math.cpp)
+    target_compile_features(shadow-dynamic-bias-reference-tests PRIVATE cxx_std_20)
+    target_link_libraries(shadow-dynamic-bias-reference-tests PRIVATE Threads::Threads)
+    shadow_bias_strict_float(shadow-dynamic-bias-reference-tests)
+    add_test(NAME shadow-dynamic-bias-reference COMMAND shadow-dynamic-bias-reference-tests)
 endif()

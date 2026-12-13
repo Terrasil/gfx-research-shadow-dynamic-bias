@@ -22,7 +22,7 @@ vec4 shadowAbsoluteProduct(mat4 matrix, vec4 value) {
 
 // Evaluate a camera ray with its R32F reciprocal view depth. The high/low
 // matrix keeps arithmetic precise without requiring GPU float64. Forward
-// depth near 1 is used for visibility only, never for automatic bias.
+// depth near 1 is used for visibility only, never for dynamic bias.
 vec4 shadowCameraRay(vec4 position, out vec4 error) {
     precise float reciprocalDepth=position.z;
     precise vec4 a=fma(shadow.cameraRayToLight[2],vec4(reciprocalDepth),shadow.cameraRayToLight[3]*position.w);
@@ -386,7 +386,7 @@ bool shadowDecodeCasterGradient(uint encoded, out vec2 gradient) {
     return !any(isnan(gradient)) && !any(isinf(gradient));
 }
 
-float shadowAutomaticBias(vec3 ndc, ShadowReceiverData receiver, out bool valid) {
+float shadowDynamicBias(vec3 ndc, ShadowReceiverData receiver, out bool valid) {
     vec2 uv=warpShadowNdc(ndc.xy)*0.5+0.5;
     float padding=shadow.sampling.x;
     vec2 minimumUv=uv-padding, maximumUv=uv+padding;
@@ -400,7 +400,7 @@ float shadowAutomaticBias(vec3 ndc, ShadowReceiverData receiver, out bool valid)
     vec2 halfFootprint=footprint*0.5;
     float bias=receiver.planeError+dot(abs(receiver.gradient),mappingError)
         +SHADOW_DEPTH_STEP*2.5;
-    // Automatic bias must also cover the geometric depth range represented by
+    // Dynamic bias must also cover the geometric depth range represented by
     // one shadow texel. Without this term, distant steep receivers acne even
     // when arithmetic roundoff is bounded correctly.
     float texelDepth=dot(abs(receiver.gradient)+receiver.gradientError,halfFootprint);
@@ -431,17 +431,17 @@ float sampleSunShadow(vec3 position, vec3 normal, ShadowReceiverData receiver, b
     float viewerDistance=length(position.xz-shadow.camera.xz);
     if(viewerDistance>=shadow.camera.w) return 1.0;
     vec4 gradient=vec4(receiver.gradient,vec2(0.0));
-    bool automatic=shadow.warpOffset.z>0.5 && receiver.valid;
-    vec4 clip=automatic ? receiver.lightClip : shadowProjectWorld(position);
+    bool dynamicBias=shadow.warpOffset.z>0.5 && receiver.valid;
+    vec4 clip=dynamicBias ? receiver.lightClip : shadowProjectWorld(position);
     vec3 receiverNdc=clip.xyz/clip.w;
     float bias=0.0;
-    if(automatic) bias=shadowAutomaticBias(receiverNdc,receiver,automatic);
-    if(!automatic) {
+    if(dynamicBias) bias=shadowDynamicBias(receiverNdc,receiver,dynamicBias);
+    if(!dynamicBias) {
         clip=shadowProjectWorld(position);
         receiverNdc=clip.xyz/clip.w;
     }
-    gradient.zw=automatic ? receiver.gradientError*shadow.warpOffset.z : vec2(0.0);
-    bool terrainReceiver=automatic && receiver.terrain;
+    gradient.zw=dynamicBias ? receiver.gradientError*shadow.warpOffset.z : vec2(0.0);
+    bool terrainReceiver=dynamicBias && receiver.terrain;
     if(!receiver.valid) {
         vec3 rowX=vec3(shadow.lightViewProjection[0].x,shadow.lightViewProjection[1].x,shadow.lightViewProjection[2].x);
         vec3 rowY=vec3(shadow.lightViewProjection[0].y,shadow.lightViewProjection[1].y,shadow.lightViewProjection[2].y);
@@ -450,18 +450,18 @@ float sampleSunShadow(vec3 position, vec3 normal, ShadowReceiverData receiver, b
         if(abs(plane.z)>1e-7) gradient.xy=-plane.xy/plane.z;
     }
     float slope=0.0;
-    if(!automatic) {
+    if(!dynamicBias) {
         float facing=dot(normal,environment.sunDirection.xyz);
         slope=clamp(1.0-abs(facing),0.0,1.0);
         vec3 biasNormal=facing>=0.0 ? normal : -normal;
         // Manual bias only: avoid transforming a normal for a zero offset
-        // in the default automatic path.
+        // in the default dynamic bias path.
         clip.xyz+=(shadow.lightViewProjection*vec4(biasNormal*(shadow.parameters.z*slope),0.0)).xyz;
     }
     vec3 ndc=clip.xyz/clip.w;
     if(ndc.z<=0.0 || ndc.z>=1.0 || any(greaterThan(abs(ndc.xy),vec2(1.0)))) return 1.0;
     vec2 uv=warpShadowNdc(ndc.xy)*0.5+0.5;
-    if(!automatic) bias=shadowReceiverBias(ndc.xy,slope,gradient.xy);
+    if(!dynamicBias) bias=shadowReceiverBias(ndc.xy,slope,gradient.xy);
     float reference=ndc.z-bias;
     // Bias classifies occlusion; it must not shorten the physical PCSS separation.
     float separationBias=max(receiverNdc.z-ndc.z+bias+dot(gradient.xy,ndc.xy-receiverNdc.xy),0.0);

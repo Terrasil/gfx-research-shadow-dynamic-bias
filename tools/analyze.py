@@ -8,7 +8,7 @@ from statistics import mean
 
 METHODS = {
     "constant": 0.0001, "slope": 0.5, "receiver": 0.000002,
-    "numeric": 2.0, "footprint": 2.0, "full": 2.0,
+    "numeric": 2.0, "footprint": 2.0, "full": 2.0, "selective": 2.0, "dynamic": 2.0,
 }
 DATA = ("lit", "shadow", "false_shadow", "missed_shadow", "contact", "missed_contact")
 METRICS = ("false_shadow_pct", "missed_shadow_pct", "missed_contact_pct", "balanced_error_pct")
@@ -77,7 +77,8 @@ def analyze(primary, extra=None):
     ramp = [r for r in primary if r["scene"] == "ramp" and r["ring"] == "all"]
     calibration = {}
     candidates = []
-    for method in METHODS:
+    available = [m for m in METHODS if any(t["method"] == m for t in ramp)]
+    for method in available:
         settings = sorted({r["parameter"] for r in ramp if r["method"] == method})
         for value in settings:
             counts = [r for r in ramp if (r["method"], r["parameter"]) == (method, value)]
@@ -100,7 +101,7 @@ def analyze(primary, extra=None):
                 for warp in ("all", *sorted({r["warp"] for r in subset}, key=int)):
                     rows = [r for r in subset if r["ring"] == ring and (warp == "all" or r["warp"] == warp)]
                     for arm in ("default", "calibrated"):
-                        for method in METHODS:
+                        for method in available:
                             # Calibration is provided for all methods, including an optional scale sensitivity.
                             param = METHODS[method] if arm == "default" else calibration[method]
                             selected = [r for r in rows if (r["method"], r["parameter"]) == (method, param)]

@@ -1,82 +1,97 @@
-# Dynamic Shadow Bias
-
-## High-resolution export
-
-Build the desktop target first. The PowerShell script exports native 3840 × 2160 frames by default. Supply -Width 1600 for a 1600 × 900 run or -Width 1920 for Full HD. Use -Exe to specify the built executable if needed. The GUI and numerical publication suite retain their own resolution controls. The source bundle also includes a cross-platform launcher in the parent directory.
-
+# gfx-research-shadow-dynamic-bias
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)](https://en.cppreference.com/w/cpp/20)
 [![OpenGL 4.6](https://img.shields.io/badge/OpenGL-4.6-5586A4.svg)](https://www.opengl.org/)
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C.svg)](https://cmake.org/)
 
-A terrain-shadow experiment that measures false shadows and lost contacts for depth bias with uniform and NDC-warped raster shadow maps.
+A deferred shadow renderer that computes a depth bias for each visible pixel and shadow-map tap. It tests how closely a single pass preserves contact compared with a constant bias and a screen-space contact pass.
 
-[Method](#method) · [Build](#build) · [Controls](#controls) · [Experiments](#experiments) · [References](#references)
+[Scenes](#scenes) · [Method](#method) · [Build](#build) · [Controls](#controls) · [Experiments](#experiments) · [References](#references)
 
-![Arch Valley with Dynamic shadow bias](docs/arch-valley-wide.jpg)
+| Arch Valley | Temple Steps |
+|:---:|:---:|
+| [![A stone viaduct casts shadows across a valley.](docs/arch-valley-wide.webp)](docs/arch-valley-wide.webp) | [![Stone columns and the staircase of a temple.](docs/temple-steps-wide.webp)](docs/temple-steps-wide.webp) |
+| Inspect the shadow at the foot of the bridge pier. | Check the column bases and the edges of the steps. |
 
-## Illustrated scenes
+Select either render to open the full 3840 × 2160 image.
+
+## Scenes
 
 In **Scene** select **Figure scene** and choose *Arch valley* or *Temple steps*. In **Camera** use **Overview** or **Contact**. Return to *Original terrain* for the regular controls. All visible geometry in these two presets is generated from triangles. The distant sky is a backdrop.
 
-Each view includes the hard-shadow ray reference, constant bias, slope bias, Receiver, Footprint, Dynamic (`full`) and Selective. PCF radius is zero. Each method has a shaded view and a visibility view. In `*-excluded.png`, black identifies a matched receiver and white marks every excluded pixel, including background. Apply this mask to every method in the corresponding view if comparing the reference. The counts in `frames.csv` describe the receiver match and do not measure error in the algorithm. The script writes into a new subdirectory under `results/gallery`.
+Each view includes the hard-shadow ray reference, constant bias, slope bias, Receiver, Footprint, Full, Selective and Dynamic (`dynamic`). PCF radius is zero. Each method has a shaded view and a visibility view. In `*-excluded.png`, black identifies a matched receiver and white marks every excluded pixel, including background. Apply this mask to every method in the corresponding view if comparing the reference. The counts in `frames.csv` describe the receiver match and do not measure error in the algorithm. The script writes into a new subdirectory under `results/gallery`.
 
-After building the desktop target, run either command from the project root in PowerShell. Use `-Exe` with the script to specify a custom build path. Each export creates a new directory of PNGs without UI or benchmark timings.
+### Export
+
+Run either command in PowerShell from the project root after building. The script defaults to 3840 × 2160. Use `-Width 1920` for a quick check or `-Exe` to select another executable.
 
 ```powershell
 .\export_gallery.ps1
-.\cmake-build-release\gfx-research-shadow-auto-bias.exe --gallery --gallery-width=3840 --results results
+.\out\build\gfx-research-shadow-dynamic-bias.exe --gallery --gallery-width=3840 --results results
 ```
 
 ## Method
 
-The paper *Spatially Adaptive Shadow Depth Bias for Warped Shadow Maps* labels the full rule **Dynamic**. The project name and the output keys `full` and `full-sscs` stay unchanged for reproducibility. The latter adds a screen-space contact pass. The bias varies at each receiver within one frame. Two points on the same face can use different thresholds because the inverse NDC warp changes how much of the surface a texel covers. A common scale still applies to all receivers.
-
-For normalized light-plane coordinate $p$, warp strength $\alpha$ and map width $N$, the local world-space texel width is approximately $2D/(Nw'(p))$, where $D$ is the light-plane half-width and
+After camera rasterization, a full-screen fragment shader reads the G-buffer and the light map. Each receiver is projected into the light's normalized device coordinates (NDC). The shader selects a texel in warped coordinates, then maps its center back to the original light plane.
 
 ```math
 w(p)=\frac{(1+\alpha)p}{1+\alpha|p|},\qquad
-w'(p)=\frac{1+\alpha}{(1+\alpha |p|)^2}.
+w^{-1}(q)=\frac{q}{1+\alpha-\alpha|q|}.
 ```
 
-Let $\mathbf h$ contain the receiver's half-footprint from inverse-warped neighboring texels, $\mathbf g_r$ and $\mathbf g_c$ be receiver and caster gradients, $\mathbf e_r$ be the receiver-gradient error estimate, and $B_N$ be the numerical and quantization allowance.
+For displacement $d=p_t-p_r$, let $R=g_r\cdot d$ and $C=g_{c,t}\cdot d$ be the receiver and caster depth changes. A tap contributes shadow if
 
 ```math
-\begin{aligned}
-B_F &= 0.9 (|\mathbf g_r|+\mathbf e_r)\cdot\mathbf h,\quad
-B_\Delta=0.9|\mathbf g_r-\mathbf g_c|\cdot\mathbf h,\\
-B_{\rm full}&=s(B_N+B_F+B_\Delta),\\
-B_{\rm selective}&=s\left(B_N+B_F+B_\Delta\mathbf 1[B_\Delta\le B_F/2]\right).
-\end{aligned}
+z_r+R-z_t > sB_N+T_t+\max(0,R-C).
 ```
 
-Per-tap depth extrapolation predicts the receiver plane at each stored depth sample. The selective variant omits the mismatch allowance where a large gradient difference may signal a real occlusion boundary.
+The scaled numerical floor $sB_N+T_t$ accounts for quantization and finite precision. The last term requires separation at both ends of the actual displacement. Dynamic reads the signed caster gradient at each tap. The older `full` control adds a footprint and a center-gradient mismatch allowance. Each mode can use one tap or nine taps.
+
+The `dynamic` path runs before lighting without a contact trace. A screen-space trace can still recover geometry absent from the shadow map. Compare the missed contacts and false shadows in each complete view before disabling the pass. See [implementation details](docs/IMPLEMENTATION.md).
 
 ## Build
 
-Requirements are CMake 3.25+, a C++20 compiler, Ninja, Python 3 with Jinja2, and a desktop OpenGL 4.6 Core driver. The initial CMake configuration downloads the pinned gfx-research-base revision and its dependencies. A local checkout can be supplied with `-DGFX_RESEARCH_BASE_LOCAL_PATH=../gfx-research-base`.
+Use CMake 3.25 or newer, a C++20 compiler, Ninja, Python 3.10 or newer and a desktop OpenGL 4.6 driver. CMake detects a sibling `gfx-research-base` checkout and downloads missing dependencies into its `thirdparty` directory.
 
 ```powershell
 python -m pip install jinja2
 cmake -S . -B out/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build out/build --parallel
 ctest --test-dir out/build --output-on-failure
+.\out\build\gfx-research-shadow-dynamic-bias.exe
 ```
 
-On Linux, run the same build commands and omit `.exe` when launching an executable.
+Run these commands from the repository root. For a different Base location, pass `-DGFX_RESEARCH_BASE_LOCAL_PATH=path/to/gfx-research-base` at configuration time. On Linux, launch `./out/build/gfx-research-shadow-dynamic-bias`.
 
 ## Controls
 
-Launch `shadow-auto-bias.exe` for the interactive terrain, split-screen method comparison and test previews.
+Select **Shadow** and choose **Constant + contact shadows | Dynamic**. The left side uses the default constant bias with a 16-step contact pass. The right side uses Dynamic alone. Select **Camera > Contact** for a close view. Toggle **Left contact shadows** to isolate the extra pass. Set **Baseline parameter** to `0.003` for the calibrated comparison on the opening page of the paper. The **Bias magnitude** view displays the center-tap allowance. The split-screen contact pass is disabled during timing.
 
-**Tests** starts either of the ray-sampled publication suites or the raster smoke, quick and publication profiles. The raster profiles use the live raster map and a double-precision BVH oracle queried from the same camera rays. Each GUI raster run writes to a new folder under `results/raster`.
+In **Tests**, choose **Dynamic vs contact shadows (192 cases)** to run the untimed comparison. The other raster profiles also collect timestamp samples.
 
 ## Experiments
 
+### Per-pixel bias and contact shadows
+
+Use a fresh output directory for each run. The post profile measures quality on 192 combinations of terrain, camera, map resolution, light elevation, NDC warp and filtering. The paired gallery exports 180 PNGs in six 4K views. The ordinary gallery exports 68 PNGs.
+
 ```powershell
-.\out\build\shadow-auto-bias.exe --raster-study=smoke --results results/raster-smoke
+python -m pip install numpy Pillow
+.\out\build\gfx-research-shadow-dynamic-bias.exe --raster-study=post --results results/post
+python tests/post_report.py results/post
+.\out\build\gfx-research-shadow-dynamic-bias.exe --gallery --gallery-width=3840 --contact-check --results results/paired
+$run = Get-ChildItem results/paired/gallery -Directory -Filter 'contact-*' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+python tests/contact_report.py $run.FullName results/contacts
+```
+
+The terrain summary is `results/post/post_summary.csv`. In `contacts.csv`, `junction` identifies the fixed windows and `frame` covers all matched pixels. In `paired_contacts.csv`, `restored` and `lost` compare Dynamic alone against the stated baseline on the same near-blocker mask. The `-sscs` suffix identifies a second pass. These measurements contain no hardware timing claims.
+
+### Raster controls and timing
+
+```powershell
+.\out\build\gfx-research-shadow-dynamic-bias.exe --raster-study=smoke --results results/raster-smoke
 python tools/analyze_raster.py results/raster-smoke
-.\out\build\shadow-auto-bias.exe --raster-study=paper --results results/raster-paper
+.\out\build\gfx-research-shadow-dynamic-bias.exe --raster-study=paper --results results/raster-paper
 python tools/analyze_raster.py results/raster-paper
 ```
 

@@ -32,6 +32,8 @@ def analyze(root):
     info=dict(line.split("=",1) for line in (root/"raster_manifest.txt").read_text().splitlines())
     if info.get("completed")!="1":
         raise ValueError("The raster study is incomplete")
+    if info.get("profile") == "post":
+        raise ValueError("This quality-only profile uses tests/post_report.py. Pass it the same output directory.")
     grouped, times = defaultdict(dict), defaultdict(dict)
     for row in read(root/"raster_timing.csv"):
         key = row["case"],row["method"],float(row["parameter"])

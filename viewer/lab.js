@@ -3,10 +3,10 @@
 const $ = id => document.getElementById(id);
 const sides = ["A", "B"];
 const methodNames = ["Constant depth", "Slope scale", "Receiver plane", "Numerics only",
-                     "Footprint", "Dynamic", "Ray reference"];
-const methodIds = ["constant", "slope", "receiver", "numeric", "footprint", "full", "reference"];
-const defaultValues = [0.0001, 0.5, 0.000002, 2, 2, 2, 0];
-const labels = ["Depth bias", "Slope multiplier", "Depth epsilon", "Bias scale", "Bias scale", "Bias scale", "Parameter"];
+                     "Footprint", "Full footprint", "Selective gradient", "Dynamic (post)", "Ray reference"];
+const methodIds = ["constant", "slope", "receiver", "numeric", "footprint", "full", "selective", "dynamic", "reference"];
+const defaultValues = [0.0001, 0.5, 0.000002, 2, 2, 2, 2, 2, 0];
+const labels = ["Depth bias", "Slope multiplier", "Depth epsilon", "Bias scale", "Bias scale", "Bias scale", "Bias scale", "Bias scale", "Parameter"];
 const inputKeys = ["positions", "gradients", "input_error", "base", "depth_slope", "caster_planes"];
 const textureUniforms = ["positions", "gradients", "inputError", "base", "depthSlope", "casterPlanes"];
 const paintUniforms = ["mask", "positions", "base", "view"];
@@ -330,7 +330,7 @@ async function timedDraws(trial, radius, batch, timestamp = true) {
 async function benchmark() {
     if (!timer || running) return;
     const trials = selections();
-    if (trials.some(t => t.method === 6)) throw Error("Choose two shadow-map methods for timing.");
+    if (trials.some(t => t.method === 8)) throw Error("Choose two shadow-map methods for timing.");
     const radius = Number($("filter").value);
     const repeats = 24, batch = 20, warmup = 40, rows = [];
     running = true;
@@ -373,7 +373,7 @@ function updateMethod(side, initial) {
     const input = $("value"+side), label = $("label"+side);
     label.firstChild.nodeValue = labels[method];
     input.value = defaultValues[method];
-    label.hidden = method === 6;
+    label.hidden = method === 8;
     if (!initial) render();
 }
 
@@ -396,7 +396,7 @@ async function initialize() {
     shaderSource = $("visibility-shader").textContent.trimStart();
     for (const side of sides) {
         $("method"+side).replaceChildren(...methodNames.map((name,i)=>new Option(name,i)));
-        $("method"+side).value = side === "A" ? "0" : "5";
+        $("method"+side).value = side === "A" ? "0" : "7";
         updateMethod(side,true);
         $("method"+side).addEventListener("change",()=>updateMethod(side,false));
         $("value"+side).addEventListener("change",render);
@@ -427,7 +427,7 @@ async function initialize() {
     $("timing").addEventListener("click",()=>benchmark().catch(error=>status(error.message,true)));
     $("stop").addEventListener("click",()=>{cancelled=true;});
     await loadScene();
-    window.shadowAutoBiasLab = { compareCpuMasks };
+    window.shadowDynamicBiasLab = { compareCpuMasks };
 }
 
 initialize().catch(error=>status(error.message,true));

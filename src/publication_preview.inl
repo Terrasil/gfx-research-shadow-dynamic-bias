@@ -4,8 +4,8 @@
 
     std::array<Arm, 2> study_arms() const {
         const int baseline = static_cast<int>(study_footprint_ ? Method::footprint : Method::constant);
-        const int automatic = static_cast<int>(Method::full);
-        return {{{baseline, default_params[baseline]}, {automatic, default_params[automatic]}}};
+        const int dynamicBias = static_cast<int>(Method::dynamic);
+        return {{{baseline, default_params[baseline]}, {dynamicBias, default_params[dynamicBias]}}};
     }
 
     void sync_study_preview() {

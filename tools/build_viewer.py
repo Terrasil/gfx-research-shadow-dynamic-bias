@@ -16,7 +16,7 @@ def visibility_source(project_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixtures", type=Path, default=Path("viewer/cases"))
-    parser.add_argument("--out", type=Path, default=Path("shadow-auto-bias.html"))
+    parser.add_argument("--out", type=Path, default=Path("shadow-dynamic-bias.html"))
     args = parser.parse_args()
     source = Path(__file__).resolve().parents[1] / "viewer"
     data = []

@@ -50,7 +50,7 @@ void main() {
     vec4 pos = texelFetch(positions,pixel,0);
     color = vec4(0.0,0.0,0.0,1.0);
     if (pos.w < 2.0) return;
-#if METHOD == 7
+#if METHOD == 8
     color.r = step(3.0,pos.w);
 #else
     float cell = 1.0/float(mapSize);
@@ -66,7 +66,7 @@ void main() {
     vec2 eta = inverseError(2.0*low-1.0,2.0*high-1.0);
     float bias = texelFetch(inputError,pixel,0).r+dot(abs(g.xy),eta)+2.5/16777215.0
                + gammaN(5.0)*(pos.z+1.0+dot(abs(g.xy),f));
-#if METHOD >= 4
+#if METHOD == 4 || METHOD == 5 || METHOD == 6
     bias += 0.9*dot(abs(g.xy)+g.zw,f*0.5);
 #endif
 #if METHOD == 5 || METHOD == 6
@@ -109,11 +109,21 @@ void main() {
 #endif
 #elif METHOD >= 2
             vec2 offset = p-pos.xy;
-            float shifted = z+dot(g.xy,offset);
+            float receiverShift = dot(g.xy,offset);
+            float shifted = z+receiverShift;
             if (shifted > 0.0 && shifted < 1.0) z = shifted;
 #if METHOD >= 3
             vec2 uncertainty = gammaN(5.0)*(1.0+abs(p)+(1.0+abs(warp(p)))/warpDerivative(p));
             allowance += parameter*(dot(g.zw,abs(offset))+dot(abs(g.xy),uncertainty));
+#if METHOD == 7
+            // Dynamic uses the signed gradient at the current tap. Keep
+            // occlusion only if the two plane gaps clear the numeric floor.
+            if (!(shifted > 0.0 && shifted < 1.0)) receiverShift = 0.0;
+            allowance += max(0.0, receiverShift-dot(depths.yz,offset));
+#endif
+#if DIAGNOSTICS == 1
+            if (x==0 && y==0) shownBias = allowance;
+#endif
 #endif
 #endif
             if (z-depths.x > allowance) ++shadow;

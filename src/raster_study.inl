@@ -27,6 +27,7 @@
     }
 
     ExperimentRun run_raster_study(std::string profile, fs::path output) {
+        const bool post = profile == "post";
         const bool smoke = profile == "smoke";
         const bool paper = profile == "paper";
         if (fs::exists(output) && !fs::is_empty(output))
@@ -35,14 +36,14 @@
         auto timing = csv_file(output / "raster_timing.csv");
         auto manifest = csv_file(output / "raster_manifest.txt");
         constexpr std::array<int,4> scene_indices{0,1,2,3};
-        const std::vector<int> sizes = paper ? std::vector{1024,2048} : std::vector{smoke ? 256 : 512};
+        const std::vector<int> sizes = (post || paper) ? std::vector{1024,2048} : std::vector{smoke ? 256 : 512};
         const std::vector<int> elevations = smoke ? std::vector{18} : std::vector{18,38};
-        const std::vector<int> warps = smoke ? std::vector{8} : std::vector{0,8};
-        const std::vector<int> radii = paper ? std::vector{0,1} : std::vector{0};
-        const int width = smoke ? 192 : paper ? 1280 : 480;
+        const std::vector<int> warps = post ? std::vector{0,8,16} : smoke ? std::vector{8} : std::vector{0,8};
+        const std::vector<int> radii = (post || paper) ? std::vector{0,1} : std::vector{0};
+        const int width = post ? 640 : smoke ? 192 : paper ? 1280 : 480;
         const int height = smoke ? 144 : paper ? 720 : 360;
         const int views = smoke ? 1 : 2;
-        const int samples = smoke ? 2 : paper ? 20 : 5;
+        const int samples = post ? 0 : smoke ? 2 : paper ? 20 : 5;
         const int jobs = static_cast<int>(std::clamp(std::thread::hardware_concurrency(),1u,8u));
         const std::size_t planned = scene_indices.size()*sizes.size()*elevations.size()*warps.size()*radii.size()*views;
         manifest << "profile=" << profile << "\nplanned=" << planned << "\nwidth=" << width << "\nheight=" << height
@@ -64,6 +65,16 @@
         add(Method::footprint,{1.0f,2.0f,3.0f});
         add(Method::full,{1.0f,2.0f,3.0f});
         add(Method::selective,{1.0f,2.0f,3.0f});
+        add(Method::dynamic,{1.0f,2.0f,3.0f});
+        if (post) {
+            arms.clear();
+            add(Method::constant,{0.0001f,0.003f});
+            add(Method::receiver,{0.000002f});
+            for (auto m : {Method::numeric, Method::footprint, Method::full, Method::dynamic})
+                add(m,{2.0f});
+            manifest << "contact=first_blocker_within_0.25m\nsscs=16_steps_0.25m_gap_0.01_0.10m\n"
+                     << "paired_rows=3\n";
+        }
         manifest << "arms=" << arms.size() << "\ncompleted=0\n" << std::flush;
         co_yield (ExperimentProgress{0, planned * arms.size(), {}, {}});
 
@@ -71,7 +82,7 @@
             GLuint id = 0;
             ~ElapsedQuery() { if (id) glDeleteQueries(1, &id); }
         } query;
-        glCreateQueries(GL_TIME_ELAPSED, 1, &query.id);
+        if (!post) glCreateQueries(GL_TIME_ELAPSED, 1, &query.id);
         auto orbit = camera_;
         std::size_t index=0;
         for (int scene : scene_indices) {
@@ -109,7 +120,9 @@
                         if (std::max({std::abs(lp.x-p.x),std::abs(lp.y-p.y),std::abs(lp.z-p.z)})>5e-5) continue;
                         const auto blocker=mesh.intersect(Ray(point,light.to_sun),1e-6,depth_range,hit.triangle);
                         classes[i]=blocker.triangle<0?2:3;
-                        if (blocker.triangle>=0 && mesh.triangles[hit.triangle].object==0) {
+                        if (post) {
+                            if (blocker.triangle>=0 && blocker.distance<=0.25) classes[i]=4;
+                        } else if (blocker.triangle>=0 && mesh.triangles[hit.triangle].object==0) {
                             const auto object=mesh.triangles[blocker.triangle].object;
                             if (object>0 && boxes[object-1].horizontal_distance(point)<=2.0) classes[i]=4;
                         }
@@ -130,8 +143,8 @@
                     for (std::size_t arm_index=0;arm_index<arms.size();++arm_index) {
                         const auto arm=arms[(arm_index+index)%arms.size()];
                         renderer_.bind_mask(arm,radius,false);
-                        for (int warm=0;warm<(smoke?1:6);++warm) renderer_.draw();
-                        glFinish();
+                        for (int warm=0;warm<((smoke||post)?1:6);++warm) renderer_.draw();
+                        if (!post) glFinish();
                         for (int sample=0;sample<samples;++sample) {
                             glBeginQuery(GL_TIME_ELAPSED,query.id);
                             renderer_.draw();
@@ -142,15 +155,22 @@
                             timing << index << ',' << method_names[arm.method] << ',' << arm.parameter << ',' << sample
                                    << ',' << elapsed << '\n';
                         }
+                        const auto record=[&](const char* suffix) {
                         const auto mask=renderer_.read_mask();
                         Counts score;
                         for (std::size_t i=0;i<classes.size();++i) score.add(classes[i],mask[i]>=128);
                         report << index << ',' << scene_names[scene] << ',' << (scene==0?"calibration":"held-out") << ','
                                << (camera==0?"overview":"contact") << ',' << n << ',' << w << ',' << sun << ','
-                               << radius << ',' << method_names[arm.method] << ',' << arm.parameter << ','
+                               << radius << ',' << method_names[arm.method] << suffix << ',' << arm.parameter << ','
                                << eligible << ',' << excluded;
                         score.write(report);
                         report << '\n';
+                        };
+                        record("");
+                        if (post && (arm.method==int(Method::constant) || arm.method==int(Method::dynamic))) {
+                            renderer_.apply_contact_check(projection);
+                            record("-sscs");
+                        }
                         co_yield (ExperimentProgress{index * arms.size() + arm_index + 1,
                             planned * arms.size(), scene_names[scene], method_names[arm.method]});
                     }

@@ -11,7 +11,7 @@ namespace lab {
 
 enum class StudyProfile { pilot, production };
 
-inline constexpr std::array study_preview_methods{Method::constant, Method::footprint, Method::full};
+inline constexpr std::array study_preview_methods{Method::constant, Method::footprint, Method::dynamic};
 using StudyScores = std::array<Counts, study_preview_methods.size()>;
 
 struct StudyCase {

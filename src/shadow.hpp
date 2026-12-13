@@ -225,13 +225,13 @@ inline Frame make_frame(const Bvh& mesh, const Light& light, int width, int heig
     return frame;
 }
 
-enum class Method { constant, slope, receiver, numeric, footprint, full, selective, reference };
-inline constexpr std::array method_names{"constant","slope","receiver","numeric","footprint","full","selective","reference"};
-inline constexpr std::array default_params{0.0001f,0.5f,0.000002f,2.0f,2.0f,2.0f,2.0f,0.0f};
+enum class Method { constant, slope, receiver, numeric, footprint, full, selective, dynamic, reference };
+inline constexpr std::array method_names{"constant","slope","receiver","numeric","footprint","full","selective","dynamic","reference"};
+inline constexpr std::array default_params{0.0001f,0.5f,0.000002f,2.0f,2.0f,2.0f,2.0f,2.0f,0.0f};
 inline constexpr float slope_floor = 0.000002f;
 
 struct Tap {
-    float direct_delta{}, plane_delta{}, slope{}, tolerance{};
+    float direct_delta{}, plane_delta{}, slope{}, tolerance{}, endpoint{};
     bool valid{};
 };
 
@@ -289,6 +289,9 @@ inline Features sample_features(const ShadowMap& map, const Receiver& r, int rad
             const float z = r.z+dot(r.g,offset);
             tap.direct_delta = r.z-texel.depth;
             tap.plane_delta = (z > 0.0f && z < 1.0f ? z : r.z)-texel.depth;
+            // Compare the planes at both ends of this inverse-warp displacement.
+            const float receiver_shift = z>0.0f && z<1.0f ? dot(r.g,offset) : 0.0f;
+            tap.endpoint = std::max(0.0f, receiver_shift-dot(texel.g,offset));
             tap.slope = 2.0f*cell*std::max(std::abs(texel.g.x)/warp_derivative(p.x,map.alpha),
                                            std::abs(texel.g.y)/warp_derivative(p.y,map.alpha));
             tap.tolerance = dot(r.error,abs_xy(offset))+dot(magnitude,{tap_uncertainty(p.x),tap_uncertainty(p.y)});
@@ -300,6 +303,7 @@ inline Features sample_features(const ShadowMap& map, const Receiver& r, int rad
 
 inline float global_bias(const Features& f, Method method, float parameter) {
     switch (method) {
+        case Method::dynamic:
         case Method::numeric: return parameter*f.numeric;
         case Method::footprint: return parameter*(f.numeric+f.footprint);
         case Method::full: return parameter*(f.numeric+f.footprint+f.mismatch);
@@ -324,6 +328,7 @@ inline int shadow_count(const Features& f, Method method, float parameter) {
             case Method::constant: count += t.direct_delta > bias; break;
             case Method::slope: count += t.direct_delta > bias+parameter*t.slope; break;
             case Method::receiver: count += t.plane_delta > bias; break;
+            case Method::dynamic: count += t.plane_delta > bias+parameter*t.tolerance+t.endpoint; break;
             default: count += t.plane_delta > bias+parameter*t.tolerance; break;
         }
     }

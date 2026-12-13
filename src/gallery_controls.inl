@@ -29,13 +29,6 @@
         gfx::research::Framebuffer photo;
         const gfx::research::ColorAttachmentDesc colors[]={{GL_RGBA8,GL_NEAREST,GL_NEAREST}};
         if(!photo.create(frame.width,frame.height,colors,false))throw std::runtime_error("Cannot allocate photo target");
-        gfx::research::Shader contact;
-        if(contactCheck_){
-            using Stage=gfx::research::ShaderStage;
-            const gfx::research::ShaderFile files[]={{Stage::Vertex,shaders_/"fullscreen.vert"},
-                                                    {Stage::Fragment,shaders_/"contact_check.frag"}};
-            if(!contact.load(files)) throw std::runtime_error("Contact check: "+contact.last_error());
-        }
         const auto out=output_path(results_/"gallery",contactCheck_?"contact":"architecture","");
         auto log=csv_file(out/"frames.csv");
         log<<"scene,pose,method,parameter,width,height,elevation,azimuth,resolution,warp,pcf_radius,triangles,eye_x,eye_y,eye_z,target_x,target_y,target_z,fov_deg,eligible,matched\n";
@@ -60,10 +53,13 @@
                     save_screenshot(out/(name+"-"+pose+"-near.png"),frame);
                 }
                 std::vector<Arm> arms;
-                for(int m:{int(Method::reference),0,1,2,4,5,6})
+                for(int m:{int(Method::reference),0,1,2,4,5,6,int(Method::dynamic)})
                     arms.push_back({m,m==int(Method::receiver)?0.0003f:default_params[m]});
                 // Apply the original ramp calibration without fitting on the detail views.
-                if(contactCheck_) arms.push_back({int(Method::constant),0.003f});
+                if(contactCheck_) {
+                    arms.push_back({int(Method::constant),0.003f});
+                    arms.push_back({int(Method::numeric),2.0f});
+                }
                 for(const auto& arm:arms){
                     const int m=arm.method;
                     const std::string label=(m==0 && arm.parameter!=default_params[0])?"constant-ramp":method_names[m];
@@ -85,8 +81,8 @@
                            <<','<<target.z<<','<<camera_.fov()<<','<<ref.eligible<<','<<ref.matched<<'\n';
                     };
                     record(label);
-                    if(contactCheck_ && (m==int(Method::full) || m==int(Method::constant))){
-                        renderer_.apply_contact_check(matrix,contact);
+                    if(contactCheck_ && (m==int(Method::dynamic) || m==int(Method::full) || m==int(Method::constant))){
+                        renderer_.apply_contact_check(matrix);
                         record(label+"-sscs");
                     }
                 }

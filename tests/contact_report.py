@@ -23,9 +23,10 @@ def main():
             views[record['scene'],int(record['warp'])][record['method']]=record
     if set(views)!={(s,w) for s in windows for w in (0,8,16)}:raise ValueError("Incomplete --contact-check run")
     rows=[]
+    pairs=[]
     for (scene,warp),view in sorted(views.items()):
         if set(view)!={'reference','constant','constant-ramp','slope','receiver','footprint','full','selective',
-                        'constant-sscs','constant-ramp-sscs','full-sscs'}:
+                        'constant-sscs','constant-ramp-sscs','full-sscs','dynamic','dynamic-sscs','numeric'}:
             raise ValueError(f'Incomplete methods for {scene}/{warp}')
         stem=f'{scene}-detail-w{warp}'
         def file(code):return args.source/f'{stem}-{code}.png'
@@ -38,12 +39,13 @@ def main():
         ref=mask('reference-visibility')
         if valid.sum()!=int(view['reference']['matched']) or np.any(near & ~(ref & valid)):
             raise ValueError(f'Invalid support for {stem}')
+        dynamic=mask("dynamic-visibility")
         for method,r in view.items():
             prediction=mask(method+'-visibility')
             if method.endswith('-sscs'):
                 off=mask(method[:-5]+'-visibility')
                 if np.any(valid & off & ~prediction):raise ValueError('Contact pass removed an occlusion')
-            if warp==8 and method in ('reference','constant','constant-ramp','full','full-sscs'):
+            if warp==8 and method in ('reference','constant','constant-ramp','constant-sscs','constant-ramp-sscs','dynamic','dynamic-sscs'):
                 x,y,w,h=windows[scene]
                 with Image.open(file(method+'-shaded')) as im:
                     im.convert('RGB').crop((x,y,x+w,y+h)).save(args.output/f'{scene}-{method}-contact.png',compress_level=9)
@@ -54,12 +56,22 @@ def main():
                 lit=~ref[box]&valid[box]
                 pred=prediction[box]
                 short=near[box]
+                if method in ("constant-sscs","constant-ramp-sscs","full","numeric","dynamic-sscs"):
+                    hit=dynamic[box]
+                    both=short & hit & pred
+                    pairs.append(dict(scene=scene,warp=warp,region=region,baseline=method,
+                                support=valid[box].sum(),different=((hit^pred)&valid[box]).sum(),
+                                near=short.sum(),both_hit=both.sum(),both_missed=(short&~hit&~pred).sum(),
+                                restored=(short&hit&~pred).sum(),lost=(short&~hit&pred).sum(),
+                                false_removed=(lit&~hit&pred).sum(),false_added=(lit&hit&~pred).sum()))
                 n=int(short.sum())
                 missed=int((short&~pred).sum())
                 rows.append(dict(scene=scene,warp=warp,region=region,x=x,y=y,width=w,height=h,
                               method=method,parameter=r['parameter'],lit=lit.sum(),false_shadow=(lit&pred).sum(),
                               occluded=occ.sum(),missed_shadow=(occ&~pred).sum(),near=n,near_missed=missed,
                               near_missed_percent=round(100*missed/n,6) if n else ''))
+    with (args.output/'paired_contacts.csv').open('w',newline='') as f:
+        writer=csv.DictWriter(f,fieldnames=pairs[0]);writer.writeheader();writer.writerows(pairs)
     with (args.output/'contacts.csv').open('w',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=rows[0]);writer.writeheader();writer.writerows(rows)
     print('PASS',len(views),'views,',len(rows),'sets of counts')

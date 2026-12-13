@@ -34,10 +34,35 @@ int main() {
     for (const auto& receiver : frame.pixels) {
         if (receiver.category<2) continue;
         ++count;
-        if (receiver.category!=2 || shadow_count(sample_features(shadow,receiver,0),Method::full,2.0f)!=0) {
+        if (receiver.category!=2 || shadow_count(sample_features(shadow,receiver,0),Method::full,2.0f)!=0 ||
+            shadow_count(sample_features(shadow,receiver,0),Method::dynamic,2.0f)!=0 ||
+            shadow_count(sample_features(shadow,receiver,1),Method::dynamic,2.0f)!=0) {
             std::cerr << "Dynamic failed the same-plane null test.\n";
             return 1;
         }
     }
+    // Verify that the actual inverse-warped tap determines the margin.
+    ShadowMap fixture(mesh,light,16,0,1);
+    for (auto& t : fixture.texels) t={0.5f,{0.0f,0.0f},no_plane};
+    Receiver probe;
+    probe.z=0.5f;
+    probe.g={0.25f,0.0f};
+    for (int a : {0,8,16}) {
+        fixture.alpha=a;
+        const auto test=sample_features(fixture,probe,0);
+        const float expected=0.25f*unwarp(1.0f/16.0f,a);
+        if (std::abs(test.taps[0].endpoint-expected)>1e-7f ||
+            shadow_count(test,Method::numeric,2.0f)!=1 ||
+            shadow_count(test,Method::dynamic,2.0f)!=0) {
+            std::cerr << "Inverse-warp endpoint comparison failed.\n";
+            return 1;
+        }
+        probe.z=0.501f;
+        if (shadow_count(sample_features(fixture,probe,0),Method::dynamic,2.0f)!=1) return 1;
+        probe.z=0.5f;
+    }
+    fixture.alpha=0;
+    fixture.texels[8*16+8].g=probe.g;
+    if (sample_features(fixture,probe,0).taps[0].endpoint!=0.0f) return 1;
     return count==0 ? 1 : 0;
 }

@@ -34,7 +34,7 @@ public:
     void render_mask(const std::array<Arm, 2>& arms, int radius, LiveView view, int split_x) const;
     void display(const glm::mat4& view_projection, const glm::vec3& eye, LiveView view, int split_x,
                  const gfx::research::Framebuffer* photo=nullptr) const;
-    void apply_contact_check(const glm::mat4& vp, const gfx::research::Shader& shader) const;
+    void apply_contact_check(const glm::mat4& vp, int left_width = -1) const;
     void upload_figure_mask(std::span<const std::uint8_t> pixels);
 
     int triangle_count() const { return meshes_[static_cast<int>(active_mesh_)].vertices / 3; }
@@ -54,7 +54,7 @@ private:
         int vertices = 0;
     };
 
-    gfx::research::Shader scene_shader_, light_shader_, display_shader_;
+    gfx::research::Shader scene_shader_, light_shader_, display_shader_, contact_shader_;
     gfx::research::Framebuffer scene_, light_map_, mask_;
     ShadowPass pass_;
     LightSettings settings_;

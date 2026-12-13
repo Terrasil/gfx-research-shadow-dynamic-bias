@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 if ($Width % 16 -ne 0) { throw 'Width must be a multiple of 16.' }
 $Height = [int]($Width * 9 / 16)
 if (-not $Exe) {
-    $target = 'gfx-research-shadow-auto-bias.exe'
+    $target = 'gfx-research-shadow-dynamic-bias.exe'
     $builds = 'cmake-build-release', 'cmake-build-release/Release', 'out/build/Release', 'out/build', 'build/Release', 'build', 'cmake-build-debug'
     foreach ($dir in $builds) {
         $path = Join-Path (Join-Path $PSScriptRoot $dir) $target

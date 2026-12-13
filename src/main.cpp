@@ -37,7 +37,7 @@ constexpr float study_split = 0.61f;
 class ShadowResearch final : public gfx::research::Application {
 public:
     ShadowResearch(fs::path shaders, fs::path heightmaps, fs::path results, fs::path check, CheckMode check_mode, std::string raster_profile, int gallery_width, bool contact_check)
-        : Application({.title = "Dynamic Shadow Bias", .width = 1600, .height = 900, .vsync = false}),
+        : Application({.title = "Shadow Dynamic Bias", .width = 1600, .height = 900, .vsync = false}),
           shaders_(std::move(shaders)), heightmaps_(std::move(heightmaps)), results_(std::move(results)),
           check_(std::move(check)), check_mode_(check_mode), raster_profile_(std::move(raster_profile)) { galleryWidth_ = gallery_width; contactCheck_ = contact_check; }
 
@@ -238,6 +238,9 @@ private:
         gpu_timer_.begin();
         renderer_.render_mask(arms, radius, view, split);
         gpu_timer_.end();
+        if (split>0 && baseline_contacts_ && !displayed_case_ && !timing_.running()
+                && (view==LiveView::shaded || view==LiveView::visibility))
+            renderer_.apply_contact_check(projection,split);
         renderer_.display(projection, camera.position(), view, split);
         if (check_mode_ == CheckMode::live) inspect_check_frame(frame);
         if (check_mode_ == CheckMode::preview) inspect_preview_check(frame);
@@ -261,7 +264,7 @@ private:
     bool study_preview_ = false, study_footprint_ = false;
     LiveView study_view_ = LiveView::shaded;
     LightSettings light_;
-    std::array<Arm, 2> arms_{{{0, default_params[0]}, {5, default_params[5]}}};
+    std::array<Arm, 2> arms_{{{0, default_params[0]}, {int(Method::dynamic), default_params[int(Method::dynamic)]}}};
 #include "raster_study.inl"
 
     ExperimentRun raster_run_;
@@ -270,10 +273,11 @@ private:
     int terrain_ = 3, radius_ = 0, width_ = 0, height_ = 0;
     float contact_height_ = 0.0f, split_position_ = 0.61f;
     LiveView view_ = LiveView::shaded;
+    bool baseline_contacts_ = false;
     bool boxes_ = true, split_ = false, gui_visible_ = true, fullscreen_ = false;
     int windowed_x_ = 0, windowed_y_ = 0, windowed_width_ = 1600, windowed_height_ = 900;
     std::string message_;
-    std::vector<std::uint8_t> check_auto_mask_;
+    std::vector<std::uint8_t> check_dynamic_mask_;
     std::vector<glm::vec4> check_receivers_;
     unsigned check_map_revision_ = 0;
     int preview_check_stage_ = 0;
@@ -293,7 +297,7 @@ int main(int argc, char** argv) {
                          "  --results DIR sets the directory for new outputs.\n"
                          "  --publication-quick [--results DIR] runs the 32-case pilot and exports figures.\n"
                          "  --publication-suite [--results DIR] adds 16 production-resolution cases.\n"
-                         "  --raster-study=smoke|quick|paper --results DIR compares raster masks with ray visibility.\n"
+                         "  --raster-study=smoke|quick|paper|post --results DIR compares raster masks with ray visibility.\n"
                          "  --reference-viewer opens the analytical ray comparison.\n"
                          "  --live-check DIR validates the live 3D scene and saves captures.\n"
                          "  --preview-check DIR runs the quick suite and validates the test preview.\n"
@@ -307,10 +311,11 @@ int main(int argc, char** argv) {
         const bool reference = command == "--reference-viewer";
         const bool publication = command == "--publication-quick" || command == "--publication-suite";
         const bool figures=command=="--gallery" || command=="--headless-gallery";
-        const bool raster=command.starts_with("--raster-study=");
-        const std::string profile=raster ? std::string(command.substr(15)) : "";
-        if (raster && profile!="smoke" && profile!="quick" && profile!="paper")
-            throw std::runtime_error("Use --raster-study=smoke|quick|paper.");
+        const bool headless_raster=command.starts_with("--headless-raster-study=");
+        const bool raster=headless_raster || command.starts_with("--raster-study=");
+        const std::string profile=raster ? std::string(command.substr(command.find('=')+1)) : "";
+        if (raster && profile!="smoke" && profile!="quick" && profile!="paper" && profile!="post")
+            throw std::runtime_error("Use --raster-study=smoke|quick|paper|post.");
         const bool choose_results = command == "--results";
         if ((live_check || preview_check || reference_check) && argc != 3)
             throw std::runtime_error("Supply one output directory for the OpenGL check.");
@@ -355,7 +360,7 @@ int main(int argc, char** argv) {
             std::cout << outcome.detail << '\n';
             return outcome.state == lab::PublicationState::complete ? 0 : 3;
         }
-        if (command == "--headless-gallery" || command == "--headless-live-check" || command == "--headless-preview-check" || command == "--headless-gl-check") {
+        if (headless_raster || command == "--headless-gallery" || command == "--headless-live-check" || command == "--headless-preview-check" || command == "--headless-gl-check") {
             glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
             if (!glfwInit()) throw std::runtime_error("GLFW Null initialization failed.");
             glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_OSMESA_CONTEXT_API);
@@ -369,7 +374,7 @@ int main(int argc, char** argv) {
         if (preview_check) results = check / "results";
         return lab::ShadowResearch(shaders, maps, results, check, mode, profile, gallery_width, contact_check).run();
     } catch (const std::exception& error) {
-        std::cerr << "gfx-research-shadow-auto-bias: " << error.what() << '\n';
+        std::cerr << "gfx-research-shadow-dynamic-bias: " << error.what() << '\n';
         return 1;
     }
 }
