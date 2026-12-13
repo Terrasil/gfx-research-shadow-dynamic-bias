@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 LABELS = {"constant": "Constant", "slope": "Slope scale", "receiver": "Receiver plane",
-          "numeric": "Numerics", "footprint": "Footprint", "full": "Auto"}
+          "numeric": "Numerics", "footprint": "Footprint", "full": "Dynamic"}
 COLORS = {"constant": "#77756d", "slope": "#984b17", "receiver": "#185e89",
           "numeric": "#84558c", "footprint": "#087e66", "full": "#b73725"}
 
@@ -24,7 +24,7 @@ def load_csv(path):
 def comparison(pilot, figs, docs):
     path = pilot / "captures" / "ridge-sun18-az37-n512-w8-overview"
     order = [("constant", "Constant (default)"), ("footprint", "Footprint"),
-             ("full", "Auto"), ("reference", "Ray reference")]
+             ("full", "Dynamic"), ("reference", "Ray reference")]
     fig, axes = plt.subplots(2, 4, figsize=(8.8, 3.3), gridspec_kw={"height_ratios": [1, 1]})
     for i, (name, label) in enumerate(order):
         for row, mode in enumerate(("shaded", "errors")):

@@ -55,7 +55,7 @@ static Scene build_scene(const fs::path& directory, SceneSettings settings) {
 class ShadowLab final : public gfx::research::Application {
 public:
     ShadowLab(fs::path shaders, fs::path heightmaps, fs::path results, fs::path check)
-        : Application({.title="gfx-research-shadow-auto-bias",.width=1440,.height=860,.vsync=true}),
+        : Application({.title="Dynamic Shadow Bias",.width=1440,.height=860,.vsync=true}),
           shaders_(std::move(shaders)), heightmaps_(std::move(heightmaps)), results_(std::move(results)), check_(std::move(check)) {}
 
     int run_lab() {

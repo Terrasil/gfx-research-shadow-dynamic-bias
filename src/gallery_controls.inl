@@ -29,37 +29,66 @@
         gfx::research::Framebuffer photo;
         const gfx::research::ColorAttachmentDesc colors[]={{GL_RGBA8,GL_NEAREST,GL_NEAREST}};
         if(!photo.create(frame.width,frame.height,colors,false))throw std::runtime_error("Cannot allocate photo target");
-        const auto out=output_path(results_/"gallery","architecture","");
+        gfx::research::Shader contact;
+        if(contactCheck_){
+            using Stage=gfx::research::ShaderStage;
+            const gfx::research::ShaderFile files[]={{Stage::Vertex,shaders_/"fullscreen.vert"},
+                                                    {Stage::Fragment,shaders_/"contact_check.frag"}};
+            if(!contact.load(files)) throw std::runtime_error("Contact check: "+contact.last_error());
+        }
+        const auto out=output_path(results_/"gallery",contactCheck_?"contact":"architecture","");
         auto log=csv_file(out/"frames.csv");
         log<<"scene,pose,method,parameter,width,height,elevation,azimuth,resolution,warp,pcf_radius,triangles,eye_x,eye_y,eye_z,target_x,target_y,target_z,fov_deg,eligible,matched\n";
         for(int scene:{1,2}){
             select_figure(scene);
             const Bvh geometry(gallery::build(scene));
-            for(bool detail:{false,true}){
+            // The ordinary gallery retains exactly its original two poses at warp 8.
+            for(int i=0;i<(contactCheck_?3:2);++i){
+                const bool detail=contactCheck_ || i==1;
+                light_.warp=contactCheck_?i*8:8;
                 figure_camera(detail);
                 const auto matrix=camera_.view_projection(float(frame.width)/frame.height);
                 renderer_.prepare(frame.width,frame.height,matrix,light_);
                 const auto eye=camera_.position(),target=camera_.target();
                 const auto ref=gallery::trace(geometry,Light(light_.elevation,light_.azimuth),matrix,eye,
-                                              frame.width,frame.height,renderer_.read_receivers());
-                for(int m:{int(Method::reference),0,1,2,4,5,6}){
-                    const std::string name=gallery::names[scene-1],pose=detail?"detail":"wide";
-                    const std::string stem=name+"-"+pose+"-"+method_names[m];
-                    const Arm arm{m,m==int(Method::receiver)?0.0003f:default_params[m]};
+                                              frame.width,frame.height,renderer_.read_receivers(),contactCheck_);
+                const std::string name=gallery::names[scene-1];
+                const std::string pose=contactCheck_?"detail-w"+std::to_string(light_.warp):(detail?"detail":"wide");
+                if(contactCheck_){
+                    renderer_.upload_figure_mask(ref.nearBlocker);
+                    renderer_.display(matrix,eye,LiveView::excluded,-1,&photo);
+                    save_screenshot(out/(name+"-"+pose+"-near.png"),frame);
+                }
+                std::vector<Arm> arms;
+                for(int m:{int(Method::reference),0,1,2,4,5,6})
+                    arms.push_back({m,m==int(Method::receiver)?0.0003f:default_params[m]});
+                // Apply the original ramp calibration without fitting on the detail views.
+                if(contactCheck_) arms.push_back({int(Method::constant),0.003f});
+                for(const auto& arm:arms){
+                    const int m=arm.method;
+                    const std::string label=(m==0 && arm.parameter!=default_params[0])?"constant-ramp":method_names[m];
                     if(m==int(Method::reference)){
                         renderer_.upload_figure_mask(ref.valid);
                         renderer_.display(matrix,eye,LiveView::excluded,-1,&photo);
                         save_screenshot(out/(name+"-"+pose+"-excluded.png"),frame);
                         renderer_.upload_figure_mask(ref.shadow);
                     }else renderer_.render_mask({arm,arm},radius_,LiveView::shaded,-1);
-                    for(auto v:{LiveView::shaded,LiveView::visibility}){
-                        renderer_.display(matrix,eye,v,-1,&photo);
-                        save_screenshot(out/(stem+(v==LiveView::shaded?"-shaded.png":"-visibility.png")),frame);
+                    auto record=[&](const std::string& tag){
+                        const auto stem=name+"-"+pose+"-"+tag;
+                        for(auto v:{LiveView::shaded,LiveView::visibility}){
+                            renderer_.display(matrix,eye,v,-1,&photo);
+                            save_screenshot(out/(stem+(v==LiveView::shaded?"-shaded.png":"-visibility.png")),frame);
+                        }
+                        log<<name<<','<<pose<<','<<tag<<','<<arm.parameter<<','<<frame.width<<','<<frame.height
+                           <<','<<light_.elevation<<','<<light_.azimuth<<','<<light_.resolution<<','<<light_.warp<<','<<radius_
+                           <<','<<renderer_.triangle_count()<<','<<eye.x<<','<<eye.y<<','<<eye.z<<','<<target.x<<','<<target.y
+                           <<','<<target.z<<','<<camera_.fov()<<','<<ref.eligible<<','<<ref.matched<<'\n';
+                    };
+                    record(label);
+                    if(contactCheck_ && (m==int(Method::full) || m==int(Method::constant))){
+                        renderer_.apply_contact_check(matrix,contact);
+                        record(label+"-sscs");
                     }
-                    log<<name<<','<<pose<<','<<method_names[m]<<','<<arm.parameter<<','<<frame.width<<','<<frame.height
-                       <<','<<light_.elevation<<','<<light_.azimuth<<','<<light_.resolution<<','<<light_.warp<<','<<radius_
-                       <<','<<renderer_.triangle_count()<<','<<eye.x<<','<<eye.y<<','<<eye.z<<','<<target.x<<','<<target.y
-                       <<','<<target.z<<','<<camera_.fov()<<','<<ref.eligible<<','<<ref.matched<<'\n';
                 }
             }
         }

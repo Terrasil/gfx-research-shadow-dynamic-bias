@@ -42,7 +42,7 @@
         ImGui::TableSetupColumn("Ray-reference errors", ImGuiTableColumnFlags_WidthStretch, 1.9f);
         ImGui::TableSetupColumn("Constant");
         ImGui::TableSetupColumn("Footprint");
-        ImGui::TableSetupColumn("Auto");
+        ImGui::TableSetupColumn("Dynamic");
         ImGui::TableHeadersRow();
         const auto row = [&](const char* label, std::uint64_t Counts::*errors, std::uint64_t Counts::*total) {
             ImGui::TableNextRow();
@@ -91,7 +91,7 @@
                 if (ImGui::Combo("##view", &view, live_views.data(), static_cast<int>(live_views.size())))
                     study_view_ = static_cast<LiveView>(view);
             });
-            parameter("Compare Auto with", [&] {
+            parameter("Compare Dynamic with", [&] {
                 const char* options[]{"Constant", "Footprint"};
                 int baseline = study_footprint_ ? 1 : 0;
                 if (ImGui::Combo("##baseline", &baseline, options, IM_ARRAYSIZE(options)))
@@ -133,5 +133,5 @@
             draw->AddText({x, y}, IM_COL32_WHITE, name);
         };
         label(study_footprint_ ? "Footprint" : "Constant", left, x1);
-        label("Auto", std::max(x1, left), x2);
+        label("Dynamic", std::max(x1, left), x2);
     }

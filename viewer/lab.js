@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const sides = ["A", "B"];
 const methodNames = ["Constant depth", "Slope scale", "Receiver plane", "Numerics only",
-                     "Footprint", "Auto", "Ray reference"];
+                     "Footprint", "Dynamic", "Ray reference"];
 const methodIds = ["constant", "slope", "receiver", "numeric", "footprint", "full", "reference"];
 const defaultValues = [0.0001, 0.5, 0.000002, 2, 2, 2, 0];
 const labels = ["Depth bias", "Slope multiplier", "Depth epsilon", "Bias scale", "Bias scale", "Bias scale", "Parameter"];

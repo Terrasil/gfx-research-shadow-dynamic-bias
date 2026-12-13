@@ -1,6 +1,6 @@
 # Implementation details
 
-Auto evaluates the receiver plane at each sampled texel center and adds a nonnegative tolerance. The full method uses the caster gradient packed in the center texel. The shadow-map builder stores an octahedral SNORM16 plane normal in one 32-bit integer per texel and writes the sentinel value `0x7fff7fff` for non-terrain casters.
+Dynamic evaluates the receiver plane at each sampled texel center and adds a nonnegative tolerance. The full method uses the caster gradient packed in the center texel. The shadow-map builder stores an octahedral SNORM16 plane normal in one 32-bit integer per texel and writes the sentinel value `0x7fff7fff` for non-terrain casters.
 
 | Component | Controlled experiment |
 |---|---|

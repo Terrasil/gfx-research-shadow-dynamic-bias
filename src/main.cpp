@@ -36,10 +36,10 @@ constexpr float study_split = 0.61f;
 
 class ShadowResearch final : public gfx::research::Application {
 public:
-    ShadowResearch(fs::path shaders, fs::path heightmaps, fs::path results, fs::path check, CheckMode check_mode, std::string raster_profile, int gallery_width)
-        : Application({.title = "gfx-research-shadow-auto-bias", .width = 1600, .height = 900, .vsync = false}),
+    ShadowResearch(fs::path shaders, fs::path heightmaps, fs::path results, fs::path check, CheckMode check_mode, std::string raster_profile, int gallery_width, bool contact_check)
+        : Application({.title = "Dynamic Shadow Bias", .width = 1600, .height = 900, .vsync = false}),
           shaders_(std::move(shaders)), heightmaps_(std::move(heightmaps)), results_(std::move(results)),
-          check_(std::move(check)), check_mode_(check_mode), raster_profile_(std::move(raster_profile)) { galleryWidth_ = gallery_width; }
+          check_(std::move(check)), check_mode_(check_mode), raster_profile_(std::move(raster_profile)) { galleryWidth_ = gallery_width; contactCheck_ = contact_check; }
 
 private:
     bool on_init() override {
@@ -112,6 +112,7 @@ private:
     }
 
     int galleryWidth_ = 1600;
+    bool contactCheck_ = false;
 #include "gallery_controls.inl"
     void overview_camera() { if(figure_) figure_camera(false); else set_overview_camera(camera_); }
     void contact_camera() { if(figure_) figure_camera(true); else set_contact_camera(camera_, contact_height_); }
@@ -287,7 +288,8 @@ int main(int argc, char** argv) {
         const std::string_view command = argc > 1 ? std::string_view(argv[1]) : "";
         if (command == "--help" || command == "-h") {
             std::cout << "Run without arguments to open the interactive 3D terrain.\n"
-                         "  --gallery [--gallery-width=3840] [--results DIR] exports two architectural scenes without timing.\n"
+                         "  --gallery [--gallery-width=3840] [--results DIR] [--contact-check] exports untimed views.\n"
+                         "  Add --contact-check for both detail views at NDC warp 0, 8 and 16, with near-blocker masks.\n"
                          "  --results DIR sets the directory for new outputs.\n"
                          "  --publication-quick [--results DIR] runs the 32-case pilot and exports figures.\n"
                          "  --publication-suite [--results DIR] adds 16 production-resolution cases.\n"
@@ -318,11 +320,14 @@ int main(int argc, char** argv) {
         auto results = lab::default_results_directory(argv[0]);
         if (raster && argc==2) results /= "raster-"+profile;
         int gallery_width=1600;
+        bool contact_check=false;
         if (figures) {
             bool size_given=false, out_given=false;
             for (int i=2;i<argc;++i) {
                 std::string_view flag(argv[i]);
-                if(flag=="--results" && !out_given && i+1<argc){
+                if(flag=="--contact-check" && !contact_check){
+                    contact_check=true;
+                } else if(flag=="--results" && !out_given && i+1<argc){
                     results=fs::absolute(fs::path(argv[++i])).lexically_normal();
                     out_given=true;
                 } else if(flag.starts_with("--gallery-width=") && !size_given){
@@ -331,7 +336,7 @@ int main(int argc, char** argv) {
                     if(ec!=std::errc{} || end!=str.data()+str.size() || gallery_width<320 || gallery_width>7680 || gallery_width%16)
                         throw std::runtime_error("Gallery width must be a multiple of 16 from 320 to 7680");
                     size_given=true;
-                } else throw std::runtime_error("Use --gallery [--gallery-width=3840] [--results DIR]");
+                } else throw std::runtime_error("Use --gallery [--gallery-width=3840] [--results DIR] [--contact-check]");
             }
         } else if (choose_results || ((publication || raster) && argc > 2)) {
             const int flag = publication || raster || figures ? 2 : 1;
@@ -362,7 +367,7 @@ int main(int argc, char** argv) {
         const auto check = live_check || preview_check ? fs::absolute(fs::path(argv[2])) : fs::path{};
         const auto mode = figures ? lab::CheckMode::galleryExport : preview_check ? lab::CheckMode::preview : live_check ? lab::CheckMode::live : lab::CheckMode::none;
         if (preview_check) results = check / "results";
-        return lab::ShadowResearch(shaders, maps, results, check, mode, profile, gallery_width).run();
+        return lab::ShadowResearch(shaders, maps, results, check, mode, profile, gallery_width, contact_check).run();
     } catch (const std::exception& error) {
         std::cerr << "gfx-research-shadow-auto-bias: " << error.what() << '\n';
         return 1;

@@ -35,7 +35,7 @@ int main() {
         if (receiver.category<2) continue;
         ++count;
         if (receiver.category!=2 || shadow_count(sample_features(shadow,receiver,0),Method::full,2.0f)!=0) {
-            std::cerr << "Auto failed the same-plane null test.\n";
+            std::cerr << "Dynamic failed the same-plane null test.\n";
             return 1;
         }
     }

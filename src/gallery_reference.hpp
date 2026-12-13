@@ -5,16 +5,17 @@
 
 namespace lab::gallery {
 struct Reference {
-    std::vector<std::uint8_t> shadow, valid;
+    std::vector<std::uint8_t> shadow, valid, nearBlocker;
     std::size_t eligible{}, matched{};
 };
 // Same consistency test as the raster study. Never use a raster bias method
 // to supply missing ray results. Save a separate support map for comparisons.
 inline Reference trace(const Bvh& mesh, const Light& sun, const glm::mat4& vp,
-                       const glm::vec3& eye, int w, int h, std::span<const glm::vec4> receivers) {
+                       const glm::vec3& eye, int w, int h, std::span<const glm::vec4> receivers, bool measureNear = false) {
     Reference ref;
     ref.shadow.resize(receivers.size());
     ref.valid.resize(receivers.size());
+    if(measureNear) ref.nearBlocker.resize(receivers.size());
     const Vec origin{eye.x,eye.y,eye.z};
     const auto inverse=glm::inverse(glm::dmat4(vp));
     parallel_rows(h, std::clamp(int(std::thread::hardware_concurrency()),1,16), [&](int y){
@@ -31,8 +32,12 @@ inline Reference trace(const Bvh& mesh, const Light& sun, const glm::mat4& vp,
             if(std::max({std::abs(projected.x-p.x),std::abs(projected.y-p.y),
                          std::abs(projected.z-p.z)})>5e-5)continue;
             ref.valid[idx]=255;
-            if(mesh.intersect(Ray(point,sun.to_sun),1e-6,depth_range,hit.triangle).triangle>=0)
+            const auto blocker=mesh.intersect(Ray(point,sun.to_sun),1e-6,depth_range,hit.triangle);
+            if(blocker.triangle>=0) {
                 ref.shadow[idx]=255;
+                // Separate architectural diagnostic, not the heightfield box-footprint criterion.
+                if(measureNear && blocker.distance<=0.25) ref.nearBlocker[idx]=255;
+            }
         }
     });
     ref.matched=std::count(ref.valid.begin(),ref.valid.end(),255);

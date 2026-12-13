@@ -1,4 +1,4 @@
-# gfx-research-shadow-auto-bias
+# Dynamic Shadow Bias
 
 ## High-resolution export
 
@@ -13,13 +13,13 @@ A terrain-shadow experiment that measures false shadows and lost contacts for de
 
 [Method](#method) · [Build](#build) · [Controls](#controls) · [Experiments](#experiments) · [References](#references)
 
-![Interactive raster shadow study](docs/assets/control-panel.png)
+![Arch Valley with Dynamic shadow bias](docs/arch-valley-wide.jpg)
 
 ## Illustrated scenes
 
 In **Scene** select **Figure scene** and choose *Arch valley* or *Temple steps*. In **Camera** use **Overview** or **Contact**. Return to *Original terrain* for the regular controls. All visible geometry in these two presets is generated from triangles. The distant sky is a backdrop.
 
-Each view includes the hard-shadow ray reference, constant bias, slope bias, Receiver, Footprint, Auto (`full`) and Selective. PCF radius is zero. Each method has a shaded view and a visibility view. In `*-excluded.png`, black identifies a matched receiver and white marks every excluded pixel, including background. Apply this mask to every method in the corresponding view if comparing the reference. The counts in `frames.csv` describe the receiver match and do not measure error in the algorithm. The script writes into a new subdirectory under `results/gallery`.
+Each view includes the hard-shadow ray reference, constant bias, slope bias, Receiver, Footprint, Dynamic (`full`) and Selective. PCF radius is zero. Each method has a shaded view and a visibility view. In `*-excluded.png`, black identifies a matched receiver and white marks every excluded pixel, including background. Apply this mask to every method in the corresponding view if comparing the reference. The counts in `frames.csv` describe the receiver match and do not measure error in the algorithm. The script writes into a new subdirectory under `results/gallery`.
 
 After building the desktop target, run either command from the project root in PowerShell. Use `-Exe` with the script to specify a custom build path. Each export creates a new directory of PNGs without UI or benchmark timings.
 
@@ -29,6 +29,8 @@ After building the desktop target, run either command from the project root in P
 ```
 
 ## Method
+
+The paper *Spatially Adaptive Shadow Depth Bias for Warped Shadow Maps* labels the full rule **Dynamic**. The project name and the output keys `full` and `full-sscs` stay unchanged for reproducibility. The latter adds a screen-space contact pass. The bias varies at each receiver within one frame. Two points on the same face can use different thresholds because the inverse NDC warp changes how much of the surface a texel covers. A common scale still applies to all receivers.
 
 For normalized light-plane coordinate $p$, warp strength $\alpha$ and map width $N$, the local world-space texel width is approximately $2D/(Nw'(p))$, where $D$ is the light-plane half-width and
 

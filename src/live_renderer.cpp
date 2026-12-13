@@ -224,6 +224,23 @@ void LiveRenderer::render_mask(const std::array<Arm, 2>& arms, int radius, LiveV
     glDisable(GL_SCISSOR_TEST);
 }
 
+// Only reached by the paired gallery check, outside all timed loops.
+void LiveRenderer::apply_contact_check(const glm::mat4& vp, const Shader& shader) const {
+    mask_.bind();
+    glViewport(0,0,mask_.width(),mask_.height());
+    glDisable(GL_DEPTH_TEST);
+    shader.bind();
+    set_light(shader,light_);
+    shader.set_mat4("viewProjection",vp);
+    set_texture(shader,0,"positions",scene_.color(0));
+    // Union the binary occlusion masks without sampling the active draw target.
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_MAX);
+    draw();
+    glDisable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+}
+
 void LiveRenderer::display(const glm::mat4& view_projection, const glm::vec3& eye,
                            LiveView view, int split_x, const Framebuffer* photo) const {
     if(photo)photo->bind();else Framebuffer::bind_default();

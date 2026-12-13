@@ -60,15 +60,16 @@ void blit(Image& grid, const Image& tile, int x, int y) {
 
 void title(Image& image, std::string_view text, int x, int y, int width) {
     // Five by seven bitmap capitals for the four captions.
-    constexpr std::string_view letters = "ACDEFILNOPRSTUY()";
+    constexpr std::string_view letters = "ACDEFILNOPRSTUY()M";
     constexpr std::uint8_t glyphs[][7]{
         {14,17,17,31,17,17,17}, {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
         {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16}, {14,4,4,4,4,4,14},
         {16,16,16,16,16,16,31}, {17,25,25,21,19,19,17}, {14,17,17,17,17,17,14},
         {30,17,17,30,16,16,16}, {30,17,17,30,20,18,17}, {15,16,16,14,1,1,30},
         {31,4,4,4,4,4,4}, {17,17,17,17,17,17,14}, {17,17,10,4,4,4,4},
-        {2,4,8,8,8,4,2}, {8,4,2,2,2,4,8}
+        {2,4,8,8,8,4,2}, {8,4,2,2,2,4,8}, {17,27,21,21,17,17,17}
     };
+    static_assert(sizeof(glyphs) / sizeof(glyphs[0]) == letters.size());
     constexpr int scale = 3, advance = 6 * scale;
     const int label_width = static_cast<int>(text.size()) * advance - scale;
     if (label_width > width) throw std::runtime_error("Publication caption exceeds the panel width.");
@@ -90,7 +91,7 @@ void title(Image& image, std::string_view text, int x, int y, int width) {
 
 void make_figure(const fs::path& capture) {
     constexpr std::array files{"constant", "footprint", "full", "reference"};
-    constexpr std::array labels{"CONSTANT (DEFAULT)", "FOOTPRINT", "AUTO", "RAY REFERENCE"};
+    constexpr std::array labels{"CONSTANT (DEFAULT)", "FOOTPRINT", "DYNAMIC", "RAY REFERENCE"};
     constexpr int gap = 6, header = 40;
     const auto first = read_capture(capture / "constant_shaded.ppm");
     const int width = first.width * static_cast<int>(files.size()) + gap * 5;

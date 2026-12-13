@@ -77,7 +77,7 @@
             if (eligible < 10000) throw std::runtime_error("Too little of the live terrain is visible.");
             check_auto_mask_ = renderer_.read_mask();
             if (std::count(check_auto_mask_.begin(), check_auto_mask_.end(), 255) < 500)
-                throw std::runtime_error("Auto produced an empty shadow mask.");
+                throw std::runtime_error("Dynamic produced an empty shadow mask.");
             check_map_revision_ = renderer_.map_revision();
             check_light_map("warped-depth-check.csv");
             save_screenshot(check_ / "scene-auto.png", frame);
@@ -107,7 +107,7 @@
                 else ++right_differences;
             }
             if (left_differences < 1000 || right_differences != 0)
-                throw std::runtime_error("The split comparison did not preserve Auto on the selected side.");
+                throw std::runtime_error("The split comparison did not preserve Dynamic on the selected side.");
             save_screenshot(check_ / "scene-split.png", frame);
         } else if (frame.frame_index == uniform_frame) {
             if (renderer_.map_revision() == check_map_revision_)

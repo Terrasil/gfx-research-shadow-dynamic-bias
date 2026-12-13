@@ -283,7 +283,7 @@
         if (parameter_table("environment")) {
             if (displayed_case_) {
                 parameter("Shadow methods", [&] {
-                    ImGui::TextUnformatted(study_footprint_ ? "Footprint / Auto" : "Constant / Auto");
+                    ImGui::TextUnformatted(study_footprint_ ? "Footprint / Dynamic" : "Constant / Dynamic");
                 });
                 parameter("Display", [&] { ImGui::TextUnformatted(live_views[static_cast<int>(study_view_)]); });
             } else {
