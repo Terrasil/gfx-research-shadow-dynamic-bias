@@ -10,7 +10,7 @@ namespace {
 using namespace lab;
 namespace fs = std::filesystem;
 
-constexpr std::string_view version = "0.2.0";
+constexpr std::string_view version = "0.3.3";
 constexpr int image_width = 480, image_height = 360;
 
 struct Config {
@@ -45,6 +45,9 @@ std::vector<Variant> sweep() {
         result.push_back({Method::receiver,b});
     for (auto m : {Method::numeric,Method::footprint,Method::full,Method::selective,Method::dynamic})
         for (float s : {1.0f,2.0f,3.0f}) result.push_back({m,s});
+    result.push_back({Method::surface,1.0f});
+    result.push_back({Method::surface_curved,1.0f});
+    result.push_back({Method::surface_bounded,1.0f});
     return result;
 }
 
@@ -135,7 +138,7 @@ void capture(const fs::path& dir, const Config& cfg, const Frame& frame, const S
         }
         masks[static_cast<int>(Method::reference)][i] = r.category >= 3 ? 255 : 0;
     }
-    for (int m = 0; m < static_cast<int>(masks.size()); ++m) {
+    for (int m = 0; m <= static_cast<int>(Method::reference); ++m) {
         const std::string prefix = method_names[m];
         if (raw) {
             save_binary(dir/("hard_"+prefix+".bin"),masks[m]);

@@ -7,6 +7,7 @@ flat in vec3 corner, edgeU, edgeV;
 flat in vec3 lightNormal;
 flat in float isTerrain;
 flat in float inverseArea;
+flat in uint casterID;
 
 layout(location = 0) out vec4 depthSlope;
 layout(location = 1) out uint plane;
@@ -29,7 +30,7 @@ void main() {
     gl_FragDepth = depth;
     vec3 n = lightNormal;
     vec2 gradient = abs(n.z) > 1e-7 ? -(lightHalf / depthRange) * n.xy / n.z : vec2(0.0);
-    depthSlope = vec4(depth, gradient, 0.0);
+    depthSlope = vec4(depth, gradient, float(casterID));
     if (n.z < 0.0) n = -n;
     plane = isTerrain > 0.5 ? packSnorm2x16(n.xy / dot(abs(n), vec3(1.0))) : 0x7fff7fffu;
 }

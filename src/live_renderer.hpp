@@ -3,6 +3,7 @@
 #include "shadow_pass.hpp"
 
 #include <gfx/research/framebuffer.hpp>
+#include <cstddef>
 
 namespace lab {
 
@@ -15,7 +16,9 @@ struct LightSettings {
     bool operator==(const LightSettings&) const = default;
 };
 
-enum class LiveView { shaded, visibility, bias, light_depth, excluded };
+struct CoverageStats { double base_build_ms{}, compact_build_ms{}, upload_ms{}; std::size_t original_bytes{}, added_bytes{}, original_references{}, compact_references{}; };
+
+enum class LiveView { shaded, visibility, bias, light_depth, unshadowed, geometric_normal, excluded };
 enum class MeshSlot { scene, study };
 
 class LiveRenderer {
@@ -39,6 +42,8 @@ public:
 
     int triangle_count() const { return meshes_[static_cast<int>(active_mesh_)].vertices / 3; }
     unsigned map_revision() const { return map_revision_; }
+    unsigned coverage_revision() const { return coverage_revision_; }
+    const CoverageStats& coverage_stats() const { return coverage_stats_; }
     std::vector<std::uint8_t> read_mask() const;
     std::vector<float> read_depth() const;
     std::vector<glm::vec4> read_receivers() const;
@@ -52,6 +57,7 @@ private:
     struct Mesh {
         unsigned buffer = 0;
         int vertices = 0;
+        std::vector<Triangle> triangles;
     };
 
     gfx::research::Shader scene_shader_, light_shader_, display_shader_, contact_shader_;
@@ -62,8 +68,10 @@ private:
     std::array<Mesh, 2> meshes_;
     bool figureMesh_=false;
     MeshSlot active_mesh_ = MeshSlot::scene;
-    unsigned vao_ = 0, map_revision_ = 0;
-    bool map_dirty_ = true;
+    unsigned vao_ = 0, map_revision_ = 0, coverage_revision_ = 0;
+    std::array<unsigned,3> coverage_buffers_{};
+    CoverageStats coverage_stats_{};
+    bool map_dirty_ = true, coverage_dirty_ = true;
 };
 
 }  // namespace lab

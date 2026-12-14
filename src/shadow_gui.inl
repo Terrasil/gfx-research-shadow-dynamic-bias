@@ -40,7 +40,7 @@
 
     void method_ui(int side) {
         auto& arm = arms_[side];
-        if (ImGui::Combo("##method",&arm.method,method_labels.data(),static_cast<int>(method_labels.size()))) {
+        if (ImGui::Combo("##method",&arm.method,method_labels.data(),static_cast<int>(Method::reference)+1)) {
             arm.parameter = default_params[arm.method];
             preview_dirty_ = true;
         }
@@ -49,6 +49,7 @@
     void bias_ui(int side) {
         auto& arm = arms_[side];
         if (arm.method==static_cast<int>(Method::reference)) { ImGui::TextDisabled("Ray reference"); return; }
+        if (arm.method==int(Method::surface) || arm.method==int(Method::surface_curved) || arm.method==int(Method::surface_bounded)) { ImGui::TextDisabled("Automatic"); return; }
         const bool scaled = arm.method==static_cast<int>(Method::slope) || arm.method>=static_cast<int>(Method::numeric);
         if (ImGui::InputFloat("##bias",&arm.parameter,0,0,scaled ? "%.3f" : "%.6g")) {
             const float max = scaled ? 8.0f : 0.05f;

@@ -36,7 +36,9 @@ int main() {
         ++count;
         if (receiver.category!=2 || shadow_count(sample_features(shadow,receiver,0),Method::full,2.0f)!=0 ||
             shadow_count(sample_features(shadow,receiver,0),Method::dynamic,2.0f)!=0 ||
-            shadow_count(sample_features(shadow,receiver,1),Method::dynamic,2.0f)!=0) {
+            shadow_count(sample_features(shadow,receiver,1),Method::dynamic,2.0f)!=0 ||
+            shadow_count(sample_features(shadow,receiver,0),Method::surface,1.0f)!=0 ||
+            shadow_count(sample_features(shadow,receiver,1),Method::surface,1.0f)!=0) {
             std::cerr << "Dynamic failed the same-plane null test.\n";
             return 1;
         }
@@ -64,5 +66,36 @@ int main() {
     fixture.alpha=0;
     fixture.texels[8*16+8].g=probe.g;
     if (sample_features(fixture,probe,0).taps[0].endpoint!=0.0f) return 1;
+    // A coplanar caster must not self-shadow; a distinct nearer plane must remain occluding.
+    // Test signed sub-texel transport on either side of the centre, with and without warp.
+    for(int a:{0,8,16}) for(float sign:{-1.0f,1.0f}) {
+        fixture.alpha=a;
+        Receiver r; r.z=0.5f; r.g={0.25f*sign,-0.1f};
+        r.p={unwarp(0.02f,a),unwarp(0.03f,a)};
+        for(int y=0;y<fixture.size;++y) for(int x=0;x<fixture.size;++x) {
+            XY t{unwarp((2.0f*x+1)/fixture.size-1,a),unwarp((2.0f*y+1)/fixture.size-1,a)};
+            fixture.texels[y*fixture.size+x]={r.z+dot(r.g,t-r.p),r.g,no_plane};
+        }
+        for(int rad:{0,1}) if(shadow_count(sample_features(fixture,r,rad),Method::surface,1.0f)!=0 || shadow_count(sample_features(fixture,r,rad),Method::surface_curved,1.0f)!=0 || shadow_count(sample_features(fixture,r,rad),Method::surface_bounded,1.0f)!=0) return 1;
+        for(auto& t:fixture.texels) t.depth-=0.00005f;
+        for(int rad:{0,1}) {
+            const auto f=sample_features(fixture,r,rad);
+            if(shadow_count(f,Method::surface,1.0f)!=f.tap_count || shadow_count(f,Method::surface_curved,1.0f)!=f.tap_count || shadow_count(f,Method::surface_bounded,1.0f)!=f.tap_count) return 1;
+        }
+    }
+    fixture.alpha=0;
+    Receiver qr; qr.p={0.02f,0.0f}; qr.z=0.5f; qr.g={0.08f,0.0f};
+    for(int y=0;y<fixture.size;++y) for(int x=0;x<fixture.size;++x) {
+        const float u=(2.0f*x+1)/fixture.size-1;
+        const float d=u-qr.p.x;
+        fixture.texels[y*fixture.size+x]={qr.z+qr.g.x*d+2.0f*d*d,{qr.g.x+4.0f*d,0.0f},no_plane};
+    }
+    const auto quadratic=sample_features(fixture,qr,0);
+    // Offset includes y; use a same-y receiver to make the quadratic test collinear.
+    qr.p.y=1.0f/fixture.size;
+    const auto collinear=sample_features(fixture,qr,0);
+    if(std::abs(collinear.taps[0].curved_delta)>1e-6f || collinear.taps[0].surface_delta<1e-4f) return 1;
+    (void)quadratic;
+    std::cout << "Surface alignment: signed transport, same-plane and near-blocker tests passed.\n";
     return count==0 ? 1 : 0;
 }

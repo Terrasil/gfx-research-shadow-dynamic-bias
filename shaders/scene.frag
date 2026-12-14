@@ -9,7 +9,7 @@ uniform float lightHalf, depthRange;
 
 layout(location = 0) out vec4 receiverPosition;
 layout(location = 1) out vec4 receiverGradient;
-layout(location = 2) out float receiverError;
+layout(location = 2) out vec2 receiverError;
 layout(location = 3) out vec4 shadedSurface;
 
 float gammaN(float operations) {
@@ -87,7 +87,7 @@ void main() {
     vec3 a = abs(p);
     vec2 xyError = gammaN(8.0) * (vec2(1.0) + vec2(dot(a, abs(lightU)), dot(a, abs(lightV))) / lightHalf);
     float zError = gammaN(8.0) * (0.5 + dot(a, abs(sunDirection)) / depthRange);
-    receiverError = zError + dot(abs(receiverGradient.xy), xyError);
+    receiverError = vec2(zError + dot(abs(receiverGradient.xy), xyError), float(gl_PrimitiveID)+1.0);
 
     vec3 low = vec3(0.34, 0.43, 0.31);
     vec3 high = vec3(0.75, 0.70, 0.51);

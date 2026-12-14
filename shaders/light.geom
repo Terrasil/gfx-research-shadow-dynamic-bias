@@ -16,6 +16,7 @@ flat out vec3 corner, edgeU, edgeV;
 flat out vec3 lightNormal;
 flat out float isTerrain;
 flat out float inverseArea;
+flat out uint casterID;
 
 vec2 warp(vec2 p) {
     return (1.0 + alpha) * p / (1.0 + alpha * abs(p));
@@ -45,6 +46,7 @@ void main() {
         lightNormal = vertices[0].normal;
         isTerrain = vertices[0].terrain;
         inverseArea = 1.0 / area;
+        casterID = uint(gl_PrimitiveIDIn) + 1u;
         gl_Position = vec4((i & 1) == 0 ? low.x : high.x, i < 2 ? low.y : high.y, 0.0, 1.0);
         EmitVertex();
     }

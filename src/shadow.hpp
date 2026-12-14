@@ -225,13 +225,13 @@ inline Frame make_frame(const Bvh& mesh, const Light& light, int width, int heig
     return frame;
 }
 
-enum class Method { constant, slope, receiver, numeric, footprint, full, selective, dynamic, reference };
-inline constexpr std::array method_names{"constant","slope","receiver","numeric","footprint","full","selective","dynamic","reference"};
-inline constexpr std::array default_params{0.0001f,0.5f,0.000002f,2.0f,2.0f,2.0f,2.0f,2.0f,0.0f};
+enum class Method { constant, slope, receiver, numeric, footprint, full, selective, dynamic, surface, surface_curved, surface_bounded, reference, coverage, surface_normal, surface_complete, adaptive };
+inline constexpr std::array method_names{"constant","slope","receiver","numeric","footprint","full","selective","dynamic","surface","surface-curved","surface-bounded","reference","coverage","surface-normal","surface-complete","adaptive"};
+inline constexpr std::array default_params{0.0001f,0.5f,0.000002f,2.0f,2.0f,2.0f,2.0f,2.0f,1.0f,1.0f,1.0f,0.0f,1.0f,1.0f,1.0f,1.0f};
 inline constexpr float slope_floor = 0.000002f;
 
 struct Tap {
-    float direct_delta{}, plane_delta{}, slope{}, tolerance{}, endpoint{};
+    float direct_delta{}, plane_delta{}, slope{}, tolerance{}, endpoint{}, surface_delta{}, surface_error{}, curved_delta{}, curvature_margin{};
     bool valid{};
 };
 
@@ -292,6 +292,30 @@ inline Features sample_features(const ShadowMap& map, const Receiver& r, int rad
             // Compare the planes at both ends of this inverse-warp displacement.
             const float receiver_shift = z>0.0f && z<1.0f ? dot(r.g,offset) : 0.0f;
             tap.endpoint = std::max(0.0f, receiver_shift-dot(texel.g,offset));
+            // Transport both planes to the intended continuous tap (before rounding).
+            const XY target{as_ndc(uv.x+dx*cell),as_ndc(uv.y+dy*cell)};
+            const XY dr=target-r.p, dc=target-p;
+            const float zr=r.z+dot(r.g,dr), zc=texel.depth+dot(texel.g,dc);
+            const bool usable=std::abs(target.x)<=1 && std::abs(target.y)<=1 && zr>0 && zr<1 && zc>0 && zc<1 && std::isfinite(zr) && std::isfinite(zc);
+            tap.surface_delta=usable ? zr-zc : tap.plane_delta;
+            // Approximate a linearly varying gradient along the caster-receiver segment.
+            // The common correction is exact for a quadratic surface on that line.
+            const float length2=dot(offset,offset);
+            const float tr=length2>1e-20f ? std::clamp(dot(dr,offset)/length2,0.0f,1.0f) : 0.0f;
+            const float tc=length2>1e-20f ? std::clamp(-dot(dc,offset)/length2,0.0f,1.0f) : 0.0f;
+            const float zr2=zr+0.5f*tr*dot(texel.g-r.g,dr);
+            const float zc2=zc+0.5f*tc*dot(r.g-texel.g,dc);
+            const bool curved_usable=usable && zr2>0 && zr2<1 && zc2>0 && zc2<1;
+            tap.curved_delta=curved_usable ? zr2-zc2 : tap.surface_delta;
+            const XY variation=abs_xy(texel.g-r.g);
+            tap.curvature_margin=curved_usable ? 0.5f*(tr*dot(variation,abs_xy(dr))+tc*dot(variation,abs_xy(dc))) : 0.0f;
+            const XY rg=abs_xy(r.g), cg=abs_xy(texel.g);
+            const XY target_error{tap_uncertainty(target.x),tap_uncertainty(target.y)};
+            const XY center_error{tap_uncertainty(p.x),tap_uncertainty(p.y)};
+            tap.surface_error=usable ? r.plane_error+2.5f*depth_step+dot(r.error,abs_xy(dr))
+                +dot(rg+cg,target_error)+dot(cg,center_error)
+                +gamma(8.0f)*(std::abs(zr)+std::abs(zc)+dot(rg,abs_xy(dr))+dot(cg,abs_xy(dc)))
+                : result.numeric+dot(r.error,abs_xy(offset))+dot(rg,center_error);
             tap.slope = 2.0f*cell*std::max(std::abs(texel.g.x)/warp_derivative(p.x,map.alpha),
                                            std::abs(texel.g.y)/warp_derivative(p.y,map.alpha));
             tap.tolerance = dot(r.error,abs_xy(offset))+dot(magnitude,{tap_uncertainty(p.x),tap_uncertainty(p.y)});
@@ -329,6 +353,9 @@ inline int shadow_count(const Features& f, Method method, float parameter) {
             case Method::slope: count += t.direct_delta > bias+parameter*t.slope; break;
             case Method::receiver: count += t.plane_delta > bias; break;
             case Method::dynamic: count += t.plane_delta > bias+parameter*t.tolerance+t.endpoint; break;
+            case Method::surface: count += t.surface_delta > t.surface_error; break;
+            case Method::surface_curved: count += t.curved_delta > t.surface_error; break;
+            case Method::surface_bounded: count += t.curved_delta > t.surface_error+t.curvature_margin; break;
             default: count += t.plane_delta > bias+parameter*t.tolerance; break;
         }
     }

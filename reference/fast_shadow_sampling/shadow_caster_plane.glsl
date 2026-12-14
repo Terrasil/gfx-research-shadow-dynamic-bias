@@ -1,5 +1,5 @@
-#ifndef LOM_SHADOW_CASTER_PLANE_GLSL
-#define LOM_SHADOW_CASTER_PLANE_GLSL
+#ifndef REFERENCE_SHADOW_CASTER_PLANE_GLSL
+#define REFERENCE_SHADOW_CASTER_PLANE_GLSL
 #include "shadow_common.glsl"
 
 // Two SNORM16 components fit in one R32_UINT texel for one gather.

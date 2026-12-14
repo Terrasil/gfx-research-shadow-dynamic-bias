@@ -1,5 +1,5 @@
-#ifndef LOM_SHADOW_SAMPLING_GLSL
-#define LOM_SHADOW_SAMPLING_GLSL
+#ifndef REFERENCE_SHADOW_SAMPLING_GLSL
+#define REFERENCE_SHADOW_SAMPLING_GLSL
 #include "shadow_common.glsl"
 layout(set = 0, binding = 1) uniform sampler2D sunShadowMap;
 layout(set = 0, binding = 2) uniform usampler2D sunShadowPlane;

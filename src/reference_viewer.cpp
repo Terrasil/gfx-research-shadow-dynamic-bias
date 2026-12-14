@@ -156,7 +156,7 @@ private:
         auto out = csv_file(check_/"native-gl-check.csv");
         out << "method,pcf_radius,scored,different_classifications\n";
         for (int radius=0;radius<=1;++radius) {
-            for (int m=0;m<static_cast<int>(method_names.size());++m) {
+            for (int m=0;m<=static_cast<int>(Method::reference);++m) {
                 const auto expected = static_cast<Method>(m);
                 const Arm arm{m,default_params[m]};
                 const auto gpu = renderer_.mask(arm,radius,false);

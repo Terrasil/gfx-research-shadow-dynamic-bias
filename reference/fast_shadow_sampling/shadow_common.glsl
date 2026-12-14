@@ -1,5 +1,5 @@
-#ifndef LOM_SHADOW_COMMON_GLSL
-#define LOM_SHADOW_COMMON_GLSL
+#ifndef REFERENCE_SHADOW_COMMON_GLSL
+#define REFERENCE_SHADOW_COMMON_GLSL
 layout(std430, set = 0, binding = 9) readonly buffer SunShadowData {
     mat4 lightViewProjection;
     vec4 parameters;

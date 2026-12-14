@@ -62,12 +62,17 @@
     }
 
     static void method_combo(Arm& arm) {
-        if (ImGui::Combo("##method", &arm.method, method_labels.data(), live_methods))
+        constexpr std::array labels{"Constant depth", "Slope scale", "Receiver plane", "Numerics", "Footprint", "Full footprint", "Selective gradient", "Dynamic (post)", "Surface alignment", "Surface curvature", "Surface bounded (v0.3)", "Surface normal (3x3)", "Geometry coverage (control)", "Surface complete", "Adaptive Dynamic Bias (proposed)"};
+        int selected=arm.method==int(Method::surface_normal)?live_methods:arm.method==int(Method::coverage)?live_methods+1:arm.method==int(Method::surface_complete)?live_methods+2:arm.method==int(Method::adaptive)?live_methods+3:arm.method;
+        if (ImGui::Combo("##method", &selected, labels.data(), static_cast<int>(labels.size()))) {
+            arm.method=selected==live_methods?int(Method::surface_normal):selected==live_methods+1?int(Method::coverage):selected==live_methods+2?int(Method::surface_complete):selected==live_methods+3?int(Method::adaptive):selected;
             arm.parameter = default_params[arm.method];
+        }
     }
 
     static void bias_control(const char* label, Arm& arm) {
         parameter(label, [&] {
+            if (arm.method == int(Method::surface) || arm.method == int(Method::surface_curved) || arm.method == int(Method::surface_bounded) || arm.method == int(Method::coverage) || arm.method == int(Method::surface_normal) || arm.method == int(Method::surface_complete) || arm.method == int(Method::adaptive)) { ImGui::TextDisabled("Automatic"); return; }
             const bool depth = arm.method == static_cast<int>(Method::constant)
                 || arm.method == static_cast<int>(Method::receiver);
             const float limit = depth ? 0.04f : 16.0f;
@@ -80,8 +85,13 @@
     void shadow_tab() {
         if (parameter_table("shadow")) {
             parameter("Filter", [&] {
-                const char* options[]{"Hard (1 tap)", "PCF (3 x 3)"};
+                const bool anchored=arms_[1].method==int(Method::surface_complete) || arms_[1].method==int(Method::adaptive);
+                const char* options[]{"Hard (1 tap)", anchored?"PCF-style (anchored 3x3)":"PCF (3 x 3)",
+                    anchored?"PCSS alternative (angular disk)":"PCSS",
+                    anchored?"Angular disk + min footprint":"PCSS + min PCF"};
                 ImGui::Combo("##filter", &radius_, options, IM_ARRAYSIZE(options));
+                if (split_ && (arms_[0].method==int(Method::surface_complete) || arms_[0].method==int(Method::adaptive))!=anchored && radius_>0)
+                    ImGui::TextDisabled("Different filter models on each side.");
             });
             bias_control("Bias parameter", arms_[1]);
             parameter("Map resolution", [&] {
@@ -102,6 +112,13 @@
             baseline_contacts_=true;
             arms_[0]={int(Method::constant),default_params[0]};
             arms_[1]={int(Method::dynamic),default_params[int(Method::dynamic)]};
+            view_=LiveView::shaded;
+        }
+        if (ImGui::Button("Surface complete | Adaptive (proposed)", {-1,0})) {
+            split_=true;
+            baseline_contacts_=false;
+            arms_[0]={int(Method::surface_complete),1.0f};
+            arms_[1]={int(Method::adaptive),1.0f};
             view_=LiveView::shaded;
         }
         if (parameter_table("comparison")) {
@@ -198,6 +215,17 @@
             run_action([&] { start_publication(PublicationKind::full); });
         ImGui::EndDisabled();
 
+        ImGui::SeparatorText("Surface alignment study");
+        ImGui::BeginDisabled(running);
+        if (ImGui::Button("Surface alignment smoke (16 cases)", {-1,0}))
+            run_action([&] { start_raster("surface-smoke"); });
+        if (ImGui::Button("Surface contact scenes (32 cases)", {-1,0}))
+            run_action([&] { start_raster("surface-contacts"); });
+        if (ImGui::Button("Surface alignment full (256 cases)", {-1,0}))
+            run_action([&] { start_raster("surface-full"); });
+        if (ImGui::Button("Adaptive performance (1600 x 900, 16 cases)", {-1,0}))
+            run_action([&] { start_raster("surface-performance"); });
+        ImGui::EndDisabled();
         ImGui::SeparatorText("Raster bias study");
         ImGui::BeginDisabled(running);
         if (ImGui::Button("Dynamic vs contact shadows (192 cases)", {-1,0}))

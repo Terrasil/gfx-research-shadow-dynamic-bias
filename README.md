@@ -15,6 +15,23 @@ A deferred shadow renderer that computes a depth bias for each visible pixel and
 
 Select either render to open the full 3840 × 2160 image.
 
+## Proposed method (v0.3.4)
+
+**Adaptive Dynamic Bias (proposed)** is the default native-viewer method. It retains the visibility target of Surface Complete and reduces candidate work through conservative triangle-cell overlap, depth-ordered lists, per-cell minimum depth, a verified shadow-map seed and adaptive FP32/FP64 predicates. It requires no SSCS. The proposed and complete methods use identical anchored filters; these are not classical PCSS. See [Adaptive study](docs/ADAPTIVE_STUDY.md).
+
+Use **Surface complete | Adaptive (proposed)** for a visual comparison. Use **Tests > Adaptive performance (1600 x 900, 16 cases)** for matched GPU timings. The report exports `adaptive_paired.csv` and `coverage_cost.csv` in addition to the historical metrics.
+
+## Surface alignment study (historical v0.3.0–0.3.3)
+
+Three experimental, parameter-free surface reconstruction variants are now available in the native application: `surface`, `surface-curved` and `surface-bounded`. They use signed depth corrections per visible receiver and tap, with hard shadows, PCF, PCSS and optional NDC warp. They do not use SSCS. The previous `dynamic` method remains a baseline; the figures below are historical renders, not evidence for the new variants.
+
+**v0.3.3 filtered correction:** Surface complete retains the v0.3.2 hard path. Its filtered modes now originate at the real receiver instead of extending the receiver triangle into its neighbors. Select **PCF-style (anchored 3x3)** or **PCSS alternative (angular disk)**; the latter is direct geometric angular sampling, not classical PCSS. Historical methods still use the original PCF/PCSS. See [Surface study](docs/SURFACE_STUDY.md) for definitions, regression results and timing limitations.
+
+**v0.3.2 correction:** select **Surface complete** (the v0.3.2 default). The previous **Surface normal (3x3)** can miss blockers that are not represented in its nine shadow texels. Surface complete uses the same conservative projected geometry bins as **Geometry coverage (control)**, with a tighter 512×512 grid and conservative FP32 candidate rejection before FP64 triangle coverage and depth confirmation. It requires no SSCS. The control and historical methods remain available. This is a geometry-assisted visibility query, not a pure scalar bias; its native GPU cost must be measured. Use the the individual Geometry coverage and Surface complete methods, then see [Surface study](docs/SURFACE_STUDY.md).
+
+
+Start with **Tests > Surface alignment study > Surface alignment smoke (16 cases)**. Then run the contact scenes (32 cases) and full terrain study (256 cases). The [research protocol](docs/SURFACE_STUDY.md) describes the equations, reference metrics, run commands, limitations and initial validation. `Run_Surface_Study.ps1` runs a selected profile and creates a results ZIP.
+
 ## Scenes
 
 In **Scene** select **Figure scene** and choose *Arch valley* or *Temple steps*. In **Camera** use **Overview** or **Contact**. Return to *Original terrain* for the regular controls. All visible geometry in these two presets is generated from triangles. The distant sky is a backdrop.

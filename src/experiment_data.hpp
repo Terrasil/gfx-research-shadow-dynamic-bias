@@ -53,7 +53,7 @@ struct Arm {
 };
 
 inline constexpr std::array<const char*, method_names.size()> method_labels{
-    "Constant depth", "Slope scale", "Receiver plane", "Numerics", "Footprint", "Full footprint", "Selective gradient", "Dynamic (post)", "Ray reference"
+    "Constant depth", "Slope scale", "Receiver plane", "Numerics", "Footprint", "Full footprint", "Selective gradient", "Dynamic (post)", "Surface alignment", "Surface curvature", "Surface bounded (v0.3)", "Ray reference", "Geometry coverage (control)", "Surface normal (3x3)", "Surface complete", "Adaptive Dynamic Bias (proposed)"
 };
 inline constexpr std::array<const char*, 4> view_labels{"Shaded", "Reference difference", "Visibility mask", "Bias magnitude"};
 

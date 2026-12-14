@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 
 enum class CheckMode { none, live, preview, galleryExport };
 
-constexpr std::array live_views{"Shaded", "Visibility mask", "Bias magnitude", "Shadow-map depth"};
+constexpr std::array live_views{"Shaded", "Visibility mask", "Bias magnitude", "Shadow-map depth", "Base lighting (no shadows)", "Geometric normals (reconstructed)"};
 constexpr std::array map_sizes{256, 512, 1024, 2048};
 constexpr int live_methods = static_cast<int>(Method::reference);
 constexpr float study_split = 0.61f;
@@ -264,7 +264,7 @@ private:
     bool study_preview_ = false, study_footprint_ = false;
     LiveView study_view_ = LiveView::shaded;
     LightSettings light_;
-    std::array<Arm, 2> arms_{{{0, default_params[0]}, {int(Method::dynamic), default_params[int(Method::dynamic)]}}};
+    std::array<Arm, 2> arms_{{{0, default_params[0]}, {int(Method::adaptive), default_params[int(Method::adaptive)]}}};
 #include "raster_study.inl"
 
     ExperimentRun raster_run_;
@@ -297,7 +297,7 @@ int main(int argc, char** argv) {
                          "  --results DIR sets the directory for new outputs.\n"
                          "  --publication-quick [--results DIR] runs the 32-case pilot and exports figures.\n"
                          "  --publication-suite [--results DIR] adds 16 production-resolution cases.\n"
-                         "  --raster-study=smoke|quick|paper|post --results DIR compares raster masks with ray visibility.\n"
+                         "  --raster-study=smoke|quick|paper|post|surface-smoke|surface-full|surface-contacts|surface-performance --results DIR compares raster masks with ray visibility.\n"
                          "  --reference-viewer opens the analytical ray comparison.\n"
                          "  --live-check DIR validates the live 3D scene and saves captures.\n"
                          "  --preview-check DIR runs the quick suite and validates the test preview.\n"
@@ -314,8 +314,8 @@ int main(int argc, char** argv) {
         const bool headless_raster=command.starts_with("--headless-raster-study=");
         const bool raster=headless_raster || command.starts_with("--raster-study=");
         const std::string profile=raster ? std::string(command.substr(command.find('=')+1)) : "";
-        if (raster && profile!="smoke" && profile!="quick" && profile!="paper" && profile!="post")
-            throw std::runtime_error("Use --raster-study=smoke|quick|paper|post.");
+        if (raster && profile!="smoke" && profile!="quick" && profile!="paper" && profile!="post" && profile!="surface-smoke" && profile!="surface-full" && profile!="surface-contacts" && profile!="surface-performance")
+            throw std::runtime_error("Use --raster-study=smoke|quick|paper|post|surface-smoke|surface-full|surface-contacts|surface-performance.");
         const bool choose_results = command == "--results";
         if ((live_check || preview_check || reference_check) && argc != 3)
             throw std::runtime_error("Supply one output directory for the OpenGL check.");

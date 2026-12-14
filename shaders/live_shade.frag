@@ -1,8 +1,8 @@
 #version 460 core
 
-uniform sampler2D positions, surface, visibility, depthSlope;
+uniform sampler2D positions, surface, visibility, depthSlope, gradients;
 uniform mat4 inverseViewProjection;
-uniform vec3 eye, sunDirection;
+uniform vec3 eye, sunDirection, lightU, lightV;
 uniform vec2 resolution;
 uniform int displayMode, splitX;
 
@@ -41,7 +41,7 @@ vec3 background(vec2 uv) {
 void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     // Binary support image used only by the figure exporter.
-    if (displayMode == 4) {
+    if (displayMode == 6) {
         color = vec4(vec3(1.0 - texelFetch(visibility, pixel, 0).r), 1.0);
         return;
     }
@@ -60,6 +60,13 @@ void main() {
         vec4 base = texelFetch(surface, pixel, 0);
         vec2 shadow = texelFetch(visibility, pixel, 0).rg;
         c = base.rgb * (1.0 - shadow.r * (0.38 + 0.32 * base.a));
+        if (displayMode == 4) c = base.rgb;
+        if (displayMode == 5) {
+            vec2 g = texelFetch(gradients, pixel, 0).xy;
+            // Valid receivers face the light. The gradient stores -0.25*n.xy/n.z.
+            vec3 n = normalize(4.0*g.x*lightU + 4.0*g.y*lightV + sunDirection);
+            c = receiver.w >= 2.0 ? 0.5+0.5*n : vec3(0.18);
+        }
         if (displayMode == 1) c = vec3(0.12 + 0.76 * (1.0 - shadow.r));
         if (displayMode == 2) c = receiver.w >= 2.0 ? biasColor(shadow.g) : vec3(0.19);
     }

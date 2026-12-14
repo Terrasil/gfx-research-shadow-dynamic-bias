@@ -1,9 +1,12 @@
 #include "live_renderer.hpp"
+#include "coverage_grid.hpp"
 
 #include <glad/gl.h>
 #include <glm/gtc/matrix_inverse.hpp>
 
 #include <cstddef>
+#include <chrono>
+#include <type_traits>
 
 namespace lab {
 namespace {
@@ -54,6 +57,7 @@ std::vector<Pixel> read_texture(unsigned texture, int width, int height, GLenum 
 }  // namespace
 
 LiveRenderer::~LiveRenderer() {
+    if (coverage_buffers_[0]) glDeleteBuffers(3,coverage_buffers_.data());
     if (vao_) glDeleteVertexArrays(1, &vao_);
     for (auto& mesh : meshes_)
         if (mesh.buffer) glDeleteBuffers(1, &mesh.buffer);
@@ -115,7 +119,7 @@ void LiveRenderer::upload(std::span<const Triangle> triangles, MeshSlot slot) {
     }
     auto& mesh = meshes_[static_cast<int>(slot)];
     if (mesh.buffer) glDeleteBuffers(1, &mesh.buffer);
-    mesh = {next_buffer, static_cast<int>(vertices.size())};
+    mesh = {next_buffer, static_cast<int>(vertices.size()), std::vector<Triangle>(triangles.begin(),triangles.end())};
     if(slot==MeshSlot::scene) figureMesh_=!triangles.empty() && triangles.front().object>=100;
     if (slot == active_mesh_) bind_mesh();
 }
@@ -130,6 +134,7 @@ void LiveRenderer::bind_mesh() {
     const auto& mesh = meshes_[static_cast<int>(active_mesh_)];
     glVertexArrayVertexBuffer(vao_, 0, mesh.buffer, 0, sizeof(Vertex));
     map_dirty_ = true;
+    coverage_dirty_ = true;
 }
 
 void LiveRenderer::draw_mesh() const {
@@ -141,7 +146,7 @@ void LiveRenderer::resize(int width, int height) {
     if (scene_.width() == width && scene_.height() == height) return;
 
     constexpr ColorAttachmentDesc surfaces[] = {
-        attachment(GL_RGBA32F), attachment(GL_RGBA32F), attachment(GL_R32F), attachment(GL_RGBA8)};
+        attachment(GL_RGBA32F), attachment(GL_RGBA32F), attachment(GL_RG32F), attachment(GL_RGBA8)};
     constexpr ColorAttachmentDesc visibility[]{attachment(GL_RG8)};
     Framebuffer scene, mask;
     if (!scene.create(width, height, surfaces) || !mask.create(width, height, visibility, false))
@@ -171,6 +176,31 @@ void LiveRenderer::update_map() {
     light_shader_.set_int("mapSize", size);
     light_shader_.set_float("alpha", static_cast<float>(settings_.warp));
     draw_mesh();
+    // The projected grid is independent of map resolution and NDC warp.
+    // Rebuild only when the mesh or actual light direction changes.
+    if (coverage_dirty_) {
+        // Build exact-candidate data only when light or scene changes, not per pixel.
+        const CoverageGrid grid(meshes_[static_cast<int>(active_mesh_)].triangles,light_);
+        const std::size_t original_refs=grid.offsets[CoverageGrid::side*CoverageGrid::side];
+        const std::size_t original_bytes=grid.vertices.size()*sizeof(CoverageGrid::Point)+(CoverageGrid::side*CoverageGrid::side+1+original_refs)*sizeof(std::uint32_t);
+        const std::size_t total_bytes=grid.vertices.size()*sizeof(CoverageGrid::Point)+(grid.offsets.size()+grid.indices.size())*sizeof(std::uint32_t);
+        const auto upload_start=std::chrono::steady_clock::now();
+        if(!coverage_buffers_[0]) glCreateBuffers(3,coverage_buffers_.data());
+        GLint64 limit=0; glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&limit);
+        const auto upload=[&](unsigned buffer,const auto& values){
+            const auto bytes=values.size()*sizeof(typename std::decay_t<decltype(values)>::value_type);
+            if(bytes>static_cast<std::uint64_t>(limit)) throw std::runtime_error("Coverage buffer exceeds GPU SSBO limit");
+            const std::uint32_t zero=0;
+            glNamedBufferData(buffer,static_cast<GLsizeiptr>(bytes?bytes:4),bytes?static_cast<const void*>(values.data()):static_cast<const void*>(&zero),GL_STATIC_DRAW);
+        };
+        upload(coverage_buffers_[0],grid.vertices); upload(coverage_buffers_[1],grid.offsets); upload(coverage_buffers_[2],grid.indices);
+        if(glGetError()!=GL_NO_ERROR) throw std::runtime_error("Coverage geometry upload failed");
+        coverage_stats_={grid.base_build_ms,grid.compact_build_ms,
+            std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-upload_start).count(),
+            original_bytes,total_bytes-original_bytes,original_refs,grid.indices.size()-original_refs};
+        coverage_dirty_ = false;
+        ++coverage_revision_;
+    }
     map_dirty_ = false;
     ++map_revision_;
 }
@@ -185,6 +215,7 @@ void LiveRenderer::prepare(int width, int height, const glm::mat4& view_projecti
     glDepthFunc(GL_LESS);
 
     if (settings_ != settings) {
+        if(settings_.elevation!=settings.elevation || settings_.azimuth!=settings.azimuth) coverage_dirty_=true;
         settings_ = settings;
         light_ = Light(settings_.elevation, settings_.azimuth);
         map_dirty_ = true;
@@ -207,12 +238,13 @@ void LiveRenderer::bind_mask(const Arm& arm, int radius, bool bias_overlay) cons
     mask_.bind();
     glViewport(0, 0, mask_.width(), mask_.height());
     glDisable(GL_DEPTH_TEST);
+    if(arm.method==int(Method::coverage) || arm.method==int(Method::surface_normal) || arm.method==int(Method::surface_complete) || arm.method==int(Method::adaptive)) for(unsigned i=0;i<3;++i) glBindBufferBase(GL_SHADER_STORAGE_BUFFER,i,coverage_buffers_[i]);
     pass_.bind(arm, radius, bias_overlay, settings_.resolution, settings_.warp,
         {scene_.color(0), scene_.color(1), scene_.color(2), light_map_.color(0), light_map_.color(1)});
 }
 
 void LiveRenderer::render_mask(const std::array<Arm, 2>& arms, int radius, LiveView view, int split_x) const {
-    if (view == LiveView::light_depth) return;
+    if (view == LiveView::light_depth || view == LiveView::unshadowed || view == LiveView::geometric_normal) return;
     const bool bias = view == LiveView::bias;
     if (split_x < 0) {
         bind_mask(arms[1], radius, bias);
@@ -261,6 +293,8 @@ void LiveRenderer::display(const glm::mat4& view_projection, const glm::vec3& ey
     display_shader_.set_mat4("inverseViewProjection", glm::inverse(view_projection));
     display_shader_.set_vec3("eye", eye);
     display_shader_.set_vec3("sunDirection", to_glm(light_.to_sun));
+    display_shader_.set_vec3("lightU", to_glm(light_.u));
+    display_shader_.set_vec3("lightV", to_glm(light_.v));
     display_shader_.set_vec2("resolution", {static_cast<float>(scene_.width()), static_cast<float>(scene_.height())});
     display_shader_.set_int("displayMode", static_cast<int>(view));
     display_shader_.set_int("splitX", split_x);
@@ -270,6 +304,7 @@ void LiveRenderer::display(const glm::mat4& view_projection, const glm::vec3& ey
     set_texture(display_shader_, 1, "surface", scene_.color(3));
     set_texture(display_shader_, 2, "visibility", mask_.color());
     set_texture(display_shader_, 3, "depthSlope", light_map_.color(0));
+    set_texture(display_shader_, 5, "gradients", scene_.color(1));
     draw();
 }
 

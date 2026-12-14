@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(gfx-research-shadow-dynamic-bias VERSION 0.2.0 LANGUAGES C CXX)
+project(gfx-research-shadow-dynamic-bias VERSION 0.3.4 LANGUAGES C CXX)
 
 option(GFX_RESEARCH_BUILD_APP "Build the interactive OpenGL experiment" ON)
 option(GFX_RESEARCH_STATIC_RUNTIME "Link the Windows compiler runtime statically" ON)
@@ -108,4 +108,8 @@ if(BUILD_TESTING)
     target_link_libraries(shadow-dynamic-bias-reference-tests PRIVATE Threads::Threads)
     shadow_bias_strict_float(shadow-dynamic-bias-reference-tests)
     add_test(NAME shadow-dynamic-bias-reference COMMAND shadow-dynamic-bias-reference-tests)
+    add_executable(coverage-terrain-fixture tests/coverage_terrain_fixture.cpp)
+    target_compile_features(coverage-terrain-fixture PRIVATE cxx_std_20)
+    target_link_libraries(coverage-terrain-fixture PRIVATE Threads::Threads)
+    shadow_bias_strict_float(coverage-terrain-fixture)
 endif()
